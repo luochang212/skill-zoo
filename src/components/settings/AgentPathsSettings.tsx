@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Reorder, useDragControls } from "framer-motion";
 import { FolderOpen, FolderSymlink, GripVertical, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { AgentManagerDialog } from "@/components/settings/AgentManagerDialog";
+import { QueryErrorState } from "@/components/ui/QueryErrorState";
 import { Button } from "@/components/ui/button";
 import {
   getVisibleAgentsOrDefault,
@@ -116,13 +118,19 @@ export function AgentPathsSettings() {
   const { t } = useTranslation();
   const [managerOpen, setManagerOpen] = useState(false);
   const managerTriggerRef = useRef<HTMLButtonElement>(null);
-  const { data: paths = EMPTY_AGENT_PATHS } = useQuery({
+  const pathsQuery = useQuery({
     queryKey: ["agentPaths"],
     queryFn: () => skillsApi.getAgentPaths(),
   });
-  const { data: visibleAgentsData } = useVisibleAgents();
-  const { data: agentOrder = EMPTY_AGENT_ORDER } = useAgentOrder();
-  const visibleAgents = getVisibleAgentsOrDefault(visibleAgentsData);
+  const visibilityQuery = useVisibleAgents();
+  const orderQuery = useAgentOrder();
+  const paths = pathsQuery.data ?? EMPTY_AGENT_PATHS;
+  const agentOrder = orderQuery.data ?? EMPTY_AGENT_ORDER;
+  const visibleAgents = getVisibleAgentsOrDefault(visibilityQuery.data);
+  const failedQuery = [pathsQuery, visibilityQuery, orderQuery].find(
+    (query) => query.isError && query.data === undefined,
+  );
+  const loading = pathsQuery.isLoading || visibilityQuery.isLoading || orderQuery.isLoading;
   const ssotPath = paths.find((info) => info.agent === "ssot");
   const agentPaths = useMemo(
     () => paths.filter((info) => info.agent !== "ssot" && !info.suppressedBy),
@@ -148,7 +156,7 @@ export function AgentPathsSettings() {
   });
   const [localOrder, setLocalOrder] = useState<string[]>(visibleAgentIds);
   const localOrderRef = useRef(visibleAgentIds);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setLocalOrder(visibleAgentIds);
     localOrderRef.current = visibleAgentIds;
   }, [visibleAgentIds]);
@@ -171,35 +179,45 @@ export function AgentPathsSettings() {
             <PathRow info={ssotPath} storage />
           </div>
         )}
-        <Reorder.Group
-          as="div"
-          axis="y"
-          values={localOrder}
-          onReorder={(next) => {
-            setLocalOrder(next);
-            localOrderRef.current = next;
-          }}
-          className={ssotPath ? "border-t border-border/40" : undefined}
-        >
-          {localOrder.map((agent) => {
-            const info = pathById.get(agent);
-            if (!info) return null;
-            return (
-              <DraggablePathRow
-                key={agent}
-                info={info}
-                disabled={isPending}
-                onDragEnd={handleDragEnd}
-              />
-            );
-          })}
-        </Reorder.Group>
+        {failedQuery ? (
+          <QueryErrorState className="p-4" onRetry={() => failedQuery.refetch()} />
+        ) : loading ? (
+          <div className="space-y-3 p-4" role="status" aria-label={t("common.loading")}>
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-56 max-w-full" />
+          </div>
+        ) : (
+          <Reorder.Group
+            as="div"
+            axis="y"
+            values={localOrder}
+            onReorder={(next) => {
+              setLocalOrder(next);
+              localOrderRef.current = next;
+            }}
+            className={ssotPath ? "border-t border-border/40" : undefined}
+          >
+            {localOrder.map((agent) => {
+              const info = pathById.get(agent);
+              if (!info) return null;
+              return (
+                <DraggablePathRow
+                  key={agent}
+                  info={info}
+                  disabled={isPending}
+                  onDragEnd={handleDragEnd}
+                />
+              );
+            })}
+          </Reorder.Group>
+        )}
         <div className="border-t border-border/40 p-2">
           <Button
             ref={managerTriggerRef}
             variant="outline"
             size="sm"
             className="w-full gap-2"
+            disabled={loading || !!failedQuery}
             onClick={() => setManagerOpen(true)}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />

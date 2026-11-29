@@ -59,6 +59,25 @@ beforeEach(async () => {
 const wrap = (element: React.ReactNode) =>
   render(<QueryClientProvider client={createTestQueryClient()}>{element}</QueryClientProvider>);
 describe("translation settings", () => {
+  it("stops showing a loading skeleton when preferences fail", async () => {
+    vi.mocked(translationApi.preferences).mockRejectedValueOnce("configWrite");
+    const { container } = wrap(<TranslationSettings onConfigureModels={vi.fn()} />);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      i18n.t("translation.errors.configWrite"),
+    );
+    expect(container.querySelector(".skeleton")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Prefer translations" })).toBeNull();
+  });
+
+  it("waits for preferences before displaying saved translation controls", async () => {
+    wrap(<TranslationSettings onConfigureModels={vi.fn()} />);
+    expect(screen.queryByRole("switch", { name: "Prefer translations" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: new RegExp(i18n.t("translation.language") + " Loading") }),
+    ).toBeDisabled();
+    expect(await screen.findByRole("switch", { name: "Prefer translations" })).toBeEnabled();
+  });
+
   it("reports a cache preference save failure once with a translation error", async () => {
     vi.mocked(translationApi.savePreferences).mockRejectedValueOnce("configWrite");
     const client = createTestQueryClient();
@@ -68,7 +87,7 @@ describe("translation settings", () => {
         <TranslationSettings onConfigureModels={vi.fn()} />
       </QueryClientProvider>,
     );
-    const toggle = screen.getByRole("switch", { name: "Prefer translations" });
+    const toggle = await screen.findByRole("switch", { name: "Prefer translations" });
     await waitFor(() => expect(toggle).toBeEnabled());
     await userEvent.click(toggle);
     await waitFor(() =>
@@ -96,7 +115,7 @@ describe("translation settings", () => {
   it("defaults to original documents and saves the display preference without changing language or model", async () => {
     const user = userEvent.setup();
     wrap(<TranslationSettings onConfigureModels={vi.fn()} />);
-    const toggle = screen.getByRole("switch", { name: "Prefer translations" });
+    const toggle = await screen.findByRole("switch", { name: "Prefer translations" });
     await waitFor(() => expect(toggle).toBeEnabled());
     expect(toggle).not.toBeChecked();
     await user.click(toggle);

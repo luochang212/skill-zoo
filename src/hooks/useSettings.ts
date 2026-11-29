@@ -320,11 +320,22 @@ export function filterVisibleAgents(
 }
 
 export function useVisibleAgentOrder(): string[] {
-  const { data: agentConfigs } = useAgentConfigs();
-  const { data: visibleAgents } = useVisibleAgents();
-  const { data: agentOrder } = useAgentOrder();
-  const knownAgents = agentConfigs?.map((a) => a.id) ?? [];
-  return filterVisibleAgents(mergeAgentOrder(agentOrder ?? [], knownAgents), visibleAgents);
+  return useVisibleAgentOrderState().order;
+}
+
+export function useVisibleAgentOrderState() {
+  const configs = useAgentConfigs();
+  const visibility = useVisibleAgents();
+  const agentOrder = useAgentOrder();
+  const knownAgents = configs.data?.map((a) => a.id) ?? [];
+  return {
+    order: filterVisibleAgents(
+      mergeAgentOrder(agentOrder.data ?? [], knownAgents),
+      visibility.data,
+    ),
+    configs: configs.data,
+    isLoading: configs.isLoading || visibility.isLoading || agentOrder.isLoading,
+  };
 }
 
 export function useAgentPreferences({

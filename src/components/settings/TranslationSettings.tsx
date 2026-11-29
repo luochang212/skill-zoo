@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   useSaveTranslationPreferences,
@@ -36,8 +37,9 @@ export function TranslationSettings({ onConfigureModels }: { onConfigureModels: 
     onSuccess: () => toast.success(t("translation.cacheCleared")),
     onSettled: () => setConfirmClear(false),
   });
-  const language =
-    prefs.data?.targetLanguage ?? initialTranslationLanguage(navigator.languages, i18n.language);
+  const language = prefs.data
+    ? (prefs.data.targetLanguage ?? initialTranslationLanguage(navigator.languages, i18n.language))
+    : "";
   const choices =
     providers.data
       ?.filter((p) => p.enabled)
@@ -53,6 +55,7 @@ export function TranslationSettings({ onConfigureModels }: { onConfigureModels: 
         id={`${uid}-language`}
         label={t("translation.language")}
         value={language}
+        placeholder={prefs.isPending ? t("common.loading") : "—"}
         options={translationLanguages.map(([value, label]) => ({ value, label }))}
         disabled={!prefs.data || save.isPending}
         onValueChange={(targetLanguage) =>
@@ -85,7 +88,11 @@ export function TranslationSettings({ onConfigureModels }: { onConfigureModels: 
           label={t("translation.model")}
           value={selected < 0 ? "" : String(selected)}
           placeholder={t(
-            prefs.data?.providerId ? "translation.unavailableModel" : "translation.chooseModel",
+            prefs.isPending || providers.isPending
+              ? "common.loading"
+              : prefs.data?.providerId
+                ? "translation.unavailableModel"
+                : "translation.chooseModel",
           )}
           options={choices.map((c, index) => ({
             value: String(index),
@@ -112,19 +119,28 @@ export function TranslationSettings({ onConfigureModels }: { onConfigureModels: 
       )}
       <div className="flex items-center justify-between gap-4 border-t border-border/40 pt-4">
         <div className="space-y-1">
-          <label htmlFor={`${uid}-prefer-cache`} className="block text-xs font-medium">
+          <label
+            htmlFor={prefs.data ? `${uid}-prefer-cache` : undefined}
+            className="block text-xs font-medium"
+          >
             {t("translation.preferCached")}
           </label>
           <p className="text-[11px] text-muted-foreground">{t("translation.preferCachedHint")}</p>
         </div>
-        <Switch
-          id={`${uid}-prefer-cache`}
-          checked={prefs.data?.preferCachedTranslations ?? false}
-          disabled={!prefs.data || save.isPending}
-          onCheckedChange={(preferCachedTranslations) => {
-            if (prefs.data) save.mutate({ ...prefs.data, preferCachedTranslations });
-          }}
-        />
+        {prefs.data ? (
+          <Switch
+            id={`${uid}-prefer-cache`}
+            checked={prefs.data?.preferCachedTranslations ?? false}
+            disabled={!prefs.data || save.isPending}
+            onCheckedChange={(preferCachedTranslations) => {
+              if (prefs.data) save.mutate({ ...prefs.data, preferCachedTranslations });
+            }}
+          />
+        ) : prefs.isPending ? (
+          <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+        ) : (
+          <span className="w-9 shrink-0 text-center text-muted-foreground">—</span>
+        )}
       </div>
       <div className="flex items-center justify-between gap-4 border-t border-border/40 pt-4">
         <div className="space-y-1">

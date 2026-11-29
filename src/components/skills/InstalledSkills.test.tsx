@@ -31,6 +31,9 @@ class ResizeObserverMock {
 const mocks = vi.hoisted(() => ({
   skills: [] as InstalledSkill[],
   archivedSkills: [] as InstalledSkill[],
+  installedError: false,
+  agentOrderLoading: false,
+  archiveLoading: false,
   archiveError: null as { code: string; message: string } | null,
   visibleAgentOrder: ["claude-code", "codex"] as string[],
   showNonSsot: true,
@@ -74,12 +77,12 @@ vi.mock("@/hooks/useSkills", () => ({
   useInstalledSkills: () => ({
     data: mocks.skills,
     isLoading: false,
-    isError: false,
+    isError: mocks.installedError,
     refetch: vi.fn(),
   }),
   useArchivedSkills: () => ({
     data: mocks.archivedSkills,
-    isLoading: false,
+    isLoading: mocks.archiveLoading,
     isError: mocks.archiveError !== null,
     error: mocks.archiveError,
     refetch: vi.fn(),
@@ -95,16 +98,15 @@ vi.mock("@/hooks/useSkills", () => ({
 
 vi.mock("@/hooks/useSettings", () => ({
   useVisibleAgentOrder: () => mocks.visibleAgentOrder,
-  useShowNonSsot: () => ({ data: mocks.showNonSsot }),
-}));
-
-vi.mock("@/lib/agents", () => ({
-  useAgentConfigs: () => ({
-    data: [
+  useVisibleAgentOrderState: () => ({
+    order: mocks.visibleAgentOrder,
+    isLoading: mocks.agentOrderLoading,
+    configs: [
       { id: "claude-code", label: "Claude Code", skillsSubdir: "skills" },
       { id: "codex", label: "Codex", skillsSubdir: "skills" },
     ],
   }),
+  useShowNonSsot: () => ({ data: mocks.showNonSsot }),
 }));
 
 vi.mock("@/hooks/useConsistencyLabelSettings", () => ({
@@ -153,6 +155,9 @@ describe("InstalledSkills visible agent filtering", () => {
     globalThis.ResizeObserver = ResizeObserverMock;
     mocks.skills = [];
     mocks.archivedSkills = [];
+    mocks.installedError = false;
+    mocks.agentOrderLoading = false;
+    mocks.archiveLoading = false;
     mocks.archiveError = null;
     mocks.visibleAgentOrder = ["claude-code", "codex"];
     mocks.showNonSsot = true;
@@ -530,6 +535,45 @@ describe("InstalledSkills visible agent filtering", () => {
       expect(screen.getByRole("button", { name: "Claude Skill" })).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: "Codex Skill" })).not.toBeInTheDocument();
+  });
+
+  it("waits for agent visibility before showing the first local list", () => {
+    mocks.agentOrderLoading = true;
+    mocks.skills = [skill({ id: "cached", name: "Cached Skill", origin: "ssot", apps: {} })];
+    const view = renderInstalledSkills();
+    expect(screen.queryByRole("button", { name: "Cached Skill" })).toBeNull();
+    mocks.agentOrderLoading = false;
+    view.rerender(
+      <InstalledSkills
+        category={{ type: "all" }}
+        onSelectCategory={vi.fn()}
+        onViewSkill={vi.fn()}
+        onViewArchivedSkill={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Cached Skill" })).toBeInTheDocument();
+  });
+
+  it("keeps the local list visible when a refresh fails", () => {
+    mocks.skills = [skill({ id: "cached", name: "Cached Skill", origin: "ssot", apps: {} })];
+    const view = renderInstalledSkills();
+    mocks.installedError = true;
+    view.rerender(
+      <InstalledSkills
+        category={{ type: "all" }}
+        onSelectCategory={vi.fn()}
+        onViewSkill={vi.fn()}
+        onViewArchivedSkill={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Cached Skill" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps local navigation available while the archive loads", () => {
+    mocks.archiveLoading = true;
+    renderArchivedSkills();
+    expect(screen.getByRole("button", { name: "All0" })).toBeInTheDocument();
   });
 
   it("shows the message from a structured archive load error", () => {

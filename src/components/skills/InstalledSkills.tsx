@@ -16,8 +16,7 @@ import { toast } from "sonner";
 import { formatApiError } from "@/lib/api/errors";
 import { useConsistencyCheck, type SkillIssues, type ConsistencyTab } from "@/hooks/useSkillIssues";
 import { useConsistencyLabelSettings } from "@/hooks/useConsistencyLabelSettings";
-import { useVisibleAgentOrder, useShowNonSsot } from "@/hooks/useSettings";
-import { useAgentConfigs } from "@/lib/agents";
+import { useVisibleAgentOrderState, useShowNonSsot } from "@/hooks/useSettings";
 import { SkillCard } from "@/components/skills/SkillCard";
 import { SkillCardRow } from "@/components/skills/SkillCardRow";
 import { SkillSidebar } from "@/components/skills/SkillSidebar";
@@ -362,9 +361,12 @@ export const InstalledSkills = memo(function InstalledSkills({
   const removeSkillsMutation = useRemoveSkills();
   const archiveSkillsMutation = useArchiveSelectedSkills();
   const restoreArchivedSkillsMutation = useRestoreArchivedSkills();
-  const visibleAgentOrder = useVisibleAgentOrder();
-  const { data: showNonSsot = true } = useShowNonSsot();
-  const { data: agentConfigs } = useAgentConfigs();
+  const {
+    order: visibleAgentOrder,
+    configs: agentConfigs,
+    isLoading: agentOrderLoading,
+  } = useVisibleAgentOrderState();
+  const { data: showNonSsot = true, isLoading: scopeLoading } = useShowNonSsot();
   const { showDuplicate, showConflict, showMismatch } = useConsistencyLabelSettings();
 
   const [search, setSearch] = useState("");
@@ -593,7 +595,7 @@ export const InstalledSkills = memo(function InstalledSkills({
   const batchUnlinkAgentLabel =
     agentConfigs?.find((config) => config.id === batchUnlinkAgent)?.label ?? batchUnlinkAgent;
 
-  if (isLoading || (category.type === "archived" && archivedLoading)) {
+  if (isLoading || (skills && (agentOrderLoading || scopeLoading))) {
     return (
       <InstalledSkillsSkeleton
         category={category}
@@ -603,34 +605,8 @@ export const InstalledSkills = memo(function InstalledSkills({
     );
   }
 
-  if (isError) {
+  if (isError && !skills) {
     return <QueryErrorState className="h-full" onRetry={() => refetch()} />;
-  }
-
-  if (isArchiveView && archivedError) {
-    return (
-      <div className="flex h-full relative">
-        <SkillSidebar
-          skills={visibleSkills}
-          plugins={pluginSkills}
-          countPlugins={sidebarPluginCount}
-          countSkills={sidebarCountSkills}
-          archivedCount={visibleArchivedSkills.length}
-          countArchivedCount={sidebarArchivedCount}
-          consistencyCount={consistencyCount}
-          category={category}
-          onSelectCategory={onSelectCategory}
-        />
-        <div className="flex-1 min-w-0 flex items-center justify-center p-6">
-          <QueryErrorState
-            className="max-w-md"
-            message={t("installed.archiveLoadFailed")}
-            detail={formatApiError(archivedLoadError)}
-            onRetry={() => refetchArchived()}
-          />
-        </div>
-      </div>
-    );
   }
 
   const handleSort = (field: SortField) => {
@@ -879,7 +855,27 @@ export const InstalledSkills = memo(function InstalledSkills({
             </div>
           )}
 
-          {category.type === "consistency" ? (
+          {isError && (
+            <QueryErrorState className="mb-4 shrink-0 flex-row" onRetry={() => refetch()} />
+          )}
+          {isArchiveView && archivedError && (
+            <QueryErrorState
+              className="mb-4 shrink-0 flex-row"
+              message={t("installed.archiveLoadFailed")}
+              detail={formatApiError(archivedLoadError)}
+              onRetry={() => refetchArchived()}
+            />
+          )}
+          {isArchiveView && archivedLoading ? (
+            <div
+              className="flex-1 min-h-0 overflow-clip"
+              role="status"
+              aria-label={t("common.loading")}
+            >
+              {viewMode === "grid" ? <SkeletonGrid /> : <SkeletonList />}
+            </div>
+          ) : isArchiveView && archivedError && !archivedSkills ? null : category.type ===
+            "consistency" ? (
             <ConsistencyPanel
               duplicateGroups={duplicateGroups}
               nameMismatches={nameMismatches}

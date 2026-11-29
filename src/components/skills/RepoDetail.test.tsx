@@ -60,11 +60,14 @@ vi.mock("@/components/skills/SkillInstallDialog", () => ({
   SkillInstallDialog: ({
     skills,
     onInstall,
+    installDisabled,
   }: {
     skills: Array<{ key: string }>;
     onInstall: (skillNames: string[], agents: string[]) => void;
+    installDisabled?: boolean;
   }) => (
     <button
+      disabled={installDisabled}
       onClick={() =>
         onInstall(
           skills.map((skill) => skill.key),
@@ -282,6 +285,34 @@ describe("RepoDetail discover status", () => {
         "Failed to download owner/repo. Check your internet connection and try again.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("disables an open install confirmation when the repository starts refreshing", async () => {
+    const repo = { owner: "owner", name: "repo", branch: "main" };
+    mocks.repoSelectedKeys = new Set([".agents/skills/available"]);
+    const { queryClient, rerender } = renderDetail(repo);
+    await userEvent.click(screen.getByRole("button", { name: "Install selected (1)" }));
+    expect(screen.getByRole("button", { name: "Confirm install test" })).toBeEnabled();
+
+    mocks.repoSkillsFetching = true;
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <RepoDetail repo={repo} onBack={vi.fn()} onClearSubtree={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Confirm install test" })).toBeDisabled();
+  });
+
+  it("keeps cached skills visible but disables actions after a failed refresh", () => {
+    mocks.repoSkillsError = { code: "downloadNetwork", message: "Refresh failed" };
+    mocks.repoSkillsStaleData = { total: 1, skills: [repoSkill("cached")] };
+
+    renderDetail();
+
+    expect(screen.getByRole("button", { name: "cached" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select cached" })).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: "Retry" }).at(-1)).toBeEnabled();
   });
 
   it("shows a quiet cancelled state with an explicit reload instead of error styling", () => {

@@ -108,6 +108,48 @@ describe("AgentPathsSettings", () => {
     expect(screen.getByText("Agent 7")).toBeInTheDocument();
   });
 
+  it("keeps hidden agents out of the summary when visibility fails and after retry", async () => {
+    const paths = [
+      { agent: "codex", label: "Codex", path: "/codex", exists: true },
+      { agent: "gemini", label: "Gemini", path: "/gemini", exists: true },
+    ];
+    mockAgentSettings(paths, { gemini: false }, []);
+    const invokeSettings = vi.mocked(invoke).getMockImplementation()!;
+    let attempts = 0;
+    vi.mocked(invoke).mockImplementation((command, args) =>
+      command === "get_visible_agents" && attempts++ === 0
+        ? Promise.reject(new Error("Visibility unavailable"))
+        : invokeSettings(command, args),
+    );
+    renderSettings();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByText("Gemini")).toBeNull();
+    expect(screen.getByRole("button", { name: "Manage Coding Agents" })).toBeDisabled();
+    await userEvent.click(retry);
+    expect(await screen.findByText("Codex")).toBeInTheDocument();
+    expect(screen.queryByText("Gemini")).toBeNull();
+  });
+
+  it("does not show a temporarily visible agent while visibility is loading", async () => {
+    const visibility = createDeferred<VisibleAgents>();
+    const paths = [
+      { agent: "codex", label: "Codex", path: "/codex", exists: true },
+      { agent: "gemini", label: "Gemini", path: "/gemini", exists: true },
+    ];
+    mockAgentSettings(paths, {}, []);
+    const invokeSettings = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation((command, args) =>
+      command === "get_visible_agents" ? visibility.promise : invokeSettings(command, args),
+    );
+    renderSettings();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("get_visible_agents"));
+    expect(await screen.findByRole("status", { name: "Loading..." })).toBeInTheDocument();
+    expect(screen.queryByText("Gemini")).toBeNull();
+    visibility.resolve({ gemini: false });
+    expect(await screen.findByText("Codex")).toBeInTheDocument();
+    expect(screen.queryByText("Gemini")).toBeNull();
+  });
+
   it("keeps loading fallbacks stable while agent settings load", async () => {
     vi.mocked(invoke).mockImplementation(() => new Promise(() => {}));
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});

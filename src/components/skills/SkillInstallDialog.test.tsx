@@ -18,7 +18,7 @@ vi.mock("@/lib/agents", () => ({
   getAgentLabel: (agent: string) => (agent === "codex" ? "Codex" : "Claude Code"),
 }));
 
-function renderDialog(isPending: boolean) {
+function renderDialog(isPending: boolean, installDisabled = false) {
   const onOpenChange = vi.fn();
   const onInstall = vi.fn();
   render(
@@ -39,12 +39,25 @@ function renderDialog(isPending: boolean) {
       repoName="repo"
       onInstall={onInstall}
       isPending={isPending}
+      installDisabled={installDisabled}
     />,
   );
   return { onOpenChange, onInstall };
 }
 
 describe("SkillInstallDialog", () => {
+  it("disables confirmation without preventing cancellation while repository actions are blocked", async () => {
+    const user = userEvent.setup();
+    const { onOpenChange, onInstall } = renderDialog(false, true);
+    await user.click(screen.getByRole("checkbox", { name: "Select all" }));
+    const install = screen.getByRole("button", { name: "Install" });
+    expect(install).toBeDisabled();
+    await user.click(install);
+    expect(onInstall).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("locks install options and closing controls while installation is pending", async () => {
     const user = userEvent.setup();
     const { onOpenChange } = renderDialog(true);

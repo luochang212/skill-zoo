@@ -23,6 +23,7 @@ interface SkillInstallDialogProps {
   repoBranch?: string;
   onInstall: (skillNames: string[], agents: string[]) => void;
   isPending?: boolean;
+  installDisabled?: boolean;
 }
 
 export function SkillInstallDialog({
@@ -34,6 +35,7 @@ export function SkillInstallDialog({
   repoBranch,
   onInstall,
   isPending = false,
+  installDisabled = false,
 }: SkillInstallDialogProps) {
   const { t } = useTranslation();
   const { data: agentConfigs } = useAgentConfigs();
@@ -74,7 +76,7 @@ export function SkillInstallDialog({
   };
 
   const handleInstall = () => {
-    if (isPending || agents.size === 0) return;
+    if (installDisabled || isPending || agents.size === 0) return;
     onInstall(skillNames, Array.from(agents));
   };
 
@@ -142,7 +144,7 @@ export function SkillInstallDialog({
             size="sm"
             className="press-feedback"
             onClick={handleInstall}
-            disabled={agents.size === 0 || isPending}
+            disabled={installDisabled || agents.size === 0 || isPending}
           >
             {isPending ? t("common.installing") : t("common.install")}
           </Button>

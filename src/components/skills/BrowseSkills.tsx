@@ -399,9 +399,13 @@ export function BrowseSkills({ selectedRepo, onSelectRepo }: BrowseSkillsProps) 
             </div>
           )}
 
-          {reposError ? (
-            <QueryErrorState className="mt-6 flex-1" onRetry={() => refetchRepos()} />
-          ) : loadingRepos ? null : repos.length === 0 ? (
+          {reposError && (
+            <QueryErrorState
+              className={recommendedRepos ? "mt-6 flex-row" : "mt-6 flex-1"}
+              onRetry={() => refetchRepos()}
+            />
+          )}
+          {loadingRepos || (reposError && !recommendedRepos) ? null : repos.length === 0 ? (
             <div className="mt-6 flex-1 flex items-center justify-center">
               <p className="text-sm text-muted-foreground">{t("browse.noRepos")}</p>
             </div>

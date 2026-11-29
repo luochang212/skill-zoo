@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => ({
   skillsSearchLoading: false,
   skillsSearchQueries: [] as Array<string | null | undefined>,
   recommendedLoading: false,
+  recommendedError: false,
   recommendedRepos: [] as Array<{
     owner: string;
     name: string;
@@ -89,7 +90,7 @@ vi.mock("@/hooks/useSkills", () => ({
   useRecommendedRepos: () => ({
     data: mocks.recommendedRepos,
     isLoading: mocks.recommendedLoading,
-    isError: false,
+    isError: mocks.recommendedError,
     refetch: vi.fn(),
   }),
   useSearchRepo: () => ({
@@ -128,6 +129,7 @@ describe("BrowseSkills", () => {
     vi.useRealTimers();
     mocks.recommendedRepos = [];
     mocks.recommendedLoading = false;
+    mocks.recommendedError = false;
     mocks.repoSkills = undefined;
     mocks.skillsResults = [];
     mocks.repoResult = undefined;
@@ -151,6 +153,15 @@ describe("BrowseSkills", () => {
     mocks.recommendedRepos = [{ owner: "owner", name: "repo" }];
     rerender(<BrowseSkills selectedRepo={null} onSelectRepo={vi.fn()} />);
     expect(screen.getByRole("button", { name: "owner/repo" })).toBeInTheDocument();
+  });
+
+  it("keeps cached recommendations visible when a refresh fails", () => {
+    mocks.recommendedRepos = [{ owner: "owner", name: "repo" }];
+    const view = render(<BrowseSkills selectedRepo={null} onSelectRepo={vi.fn()} />);
+    mocks.recommendedError = true;
+    view.rerender(<BrowseSkills selectedRepo={null} onSelectRepo={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "owner/repo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   it("renders repository cards as keyboard-operable buttons", async () => {

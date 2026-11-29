@@ -341,6 +341,8 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
   const subtreeFilter = repo.path;
 
   const isLoadingRepo = isFetching || isLoading;
+  const loadFailed = isError && !isCancelledError(error);
+  const actionsDisabled = isLoadingRepo || loadFailed;
   const refreshRepo = () => {
     void refresh().catch(() => {});
   };
@@ -382,16 +384,16 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
   );
 
   const handleInstallSelected = () => {
-    if (selectedInstallable.length === 0) return;
+    if (actionsDisabled || selectedInstallable.length === 0) return;
     setInstallSkills(selectedInstallable);
   };
 
   const handleInstallSingle = (skill: DiscoverableSkill) => {
-    setInstallSkills([skill]);
+    if (!actionsDisabled) setInstallSkills([skill]);
   };
 
   const handleRemoveConfirm = () => {
-    if (!pendingRemove || removeMutation.isPending) return;
+    if (actionsDisabled || !pendingRemove || removeMutation.isPending) return;
     const skillId = pendingRemove.installedSkillId;
     if (!skillId) {
       setRemoveConfirmOpen(false);
@@ -407,7 +409,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
   };
 
   const handleInstall = (skillNames: string[], agents: string[]) => {
-    if (!installSkills) return;
+    if (actionsDisabled || !installSkills) return;
     const repoUrl = repo.branch
       ? `https://github.com/${repo.owner}/${repo.name}/tree/${repo.branch}`
       : `https://github.com/${repo.owner}/${repo.name}`;
@@ -590,14 +592,15 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                 </span>
               </div>
             )}
-            {isError && !isCancelledError(error) ? (
+            {loadFailed && (
               <QueryErrorState
-                className="py-12"
+                className={skills ? "mb-4 flex-row" : "py-12"}
                 message={formatApiError(error)}
                 retryDisabled={isLoadingRepo}
                 onRetry={refreshRepo}
               />
-            ) : isCancelledError(error) && skillList.length === 0 ? (
+            )}
+            {loadFailed && !skills ? null : isCancelledError(error) && skillList.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 gap-3">
                 <CircleOff className="h-8 w-8 text-muted-foreground/50" />
                 <p className="text-sm text-muted-foreground">{t("repoLoadCancelled")}</p>
@@ -617,7 +620,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                       <Checkbox
                         checked={allSelected}
                         onCheckedChange={toggleAll}
-                        disabled={isLoadingRepo}
+                        disabled={actionsDisabled}
                       />
                       {t("browse.selectAll")}
                     </label>
@@ -660,7 +663,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                         key={skill.key}
                         skill={skill}
                         selected={selectedKeys.has(skill.key)}
-                        isLoading={isLoadingRepo}
+                        isLoading={actionsDisabled}
                         removePending={removeMutation.isPending}
                         showParentPath={duplicateNames.has(skill.name)}
                         onToggle={() => toggleKey(skill.key)}
@@ -676,7 +679,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                   <GroupedRepoSkills
                     groups={groups}
                     selectedKeys={selectedKeys}
-                    isLoadingRepo={isLoadingRepo}
+                    isLoadingRepo={actionsDisabled}
                     removePending={removeMutation.isPending}
                     onToggle={toggleKey}
                     onSetSelected={setKeysSelected}
@@ -717,7 +720,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
             size="sm"
             className="press-feedback h-8 px-3.5 text-xs rounded-lg shrink-0"
             disabled={
-              isLoadingRepo || installMutation.isPending || selectedInstallable.length === 0
+              actionsDisabled || installMutation.isPending || selectedInstallable.length === 0
             }
             onClick={handleInstallSelected}
           >
@@ -749,7 +752,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
             <Button
               variant="destructive"
               size="sm"
-              disabled={removeMutation.isPending}
+              disabled={actionsDisabled || removeMutation.isPending}
               onClick={handleRemoveConfirm}
             >
               {t("common.remove")}
@@ -769,6 +772,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
           repoName={repo.name}
           repoBranch={repo.branch}
           onInstall={handleInstall}
+          installDisabled={actionsDisabled}
           isPending={installMutation.isPending}
         />
       )}
@@ -786,7 +790,7 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
               previewSkill.installStatus)
             : undefined
         }
-        installPending={installMutation.isPending}
+        installPending={actionsDisabled || installMutation.isPending}
         onInstall={() => {
           if (previewSkill) handleInstallSingle(previewSkill);
         }}
