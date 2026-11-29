@@ -117,12 +117,24 @@ it.each([false, true])(
   },
 );
 
-it("keeps the macOS logo inset on Windows", () => {
+it.each([false, true])("drops the macOS logo inset on Windows (hideTabs=%s)", async (hideTabs) => {
   stubUserAgent(WINDOWS_UA);
-  render(<Header view="local" onViewChange={() => {}} />);
+  render(<Header view="local" onViewChange={() => {}} hideTabs={hideTabs} />);
 
-  expect(screen.getByText("Skill Zoo").closest("h1")!.parentElement).toHaveClass("pl-[5.75rem]");
+  expect(screen.getByText("Skill Zoo").closest("h1")!.parentElement).not.toHaveClass(
+    "pl-[5.75rem]",
+  );
 });
+
+it.each([false, true])(
+  "keeps the macOS logo inset outside Windows (hideTabs=%s)",
+  async (hideTabs) => {
+    stubUserAgent(MAC_UA);
+    render(<Header view="local" onViewChange={() => {}} hideTabs={hideTabs} />);
+
+    expect(screen.getByText("Skill Zoo").closest("h1")!.parentElement).toHaveClass("pl-[5.75rem]");
+  },
+);
 
 it("centers header actions outside Windows", () => {
   stubUserAgent(MAC_UA);

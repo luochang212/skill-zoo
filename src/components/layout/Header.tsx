@@ -25,6 +25,7 @@ const LOGO_FONT = '"New York", "Iowan Old Style", "Sitka Text", Cambria, Georgia
 export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions }: HeaderProps) {
   const { t } = useTranslation();
   const windows = isWindowsPlatform();
+  const logoInset = windows ? "" : "pl-[5.75rem]";
   const [animating, setAnimating] = useState(false);
   const [initialDone, setInitialDone] = useState(false);
 
@@ -41,7 +42,7 @@ export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions 
     >
       <div className={cn("h-[4.5rem] px-5", windows && "pr-1")}>
         {hideTabs ? (
-          <div className="flex items-center justify-between h-full pl-[5.75rem]">
+          <div className={cn("flex items-center justify-between h-full", logoInset)}>
             <h1
               className="italic tracking-tight leading-tight shrink-0"
               style={{
@@ -63,7 +64,7 @@ export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions 
           </div>
         ) : (
           <nav className="grid grid-cols-[1fr_auto_1fr] items-center h-full">
-            <div className="flex justify-start pl-[5.75rem]">
+            <div className={cn("flex justify-start", logoInset)}>
               <h1
                 className="italic tracking-tight leading-tight"
                 style={{
