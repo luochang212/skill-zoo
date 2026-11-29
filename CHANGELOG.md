@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.2] — 2026-11-30
+
+### Changed
+- Loading skeletons match the final list, sidebar, and agent-path layouts more closely, so content no longer shifts when real data replaces the placeholders.
+
+### Fixed
+- Windows header layout: the logo no longer keeps the 92px inset that exists to clear macOS traffic lights, so it sits at the header's own padding and balances the diagonal to the top-right window controls.
+- Background refreshes no longer wipe visible data on failure: the local page, browse page, and repo detail keep stale data and show an inline retry banner instead; first-load failures still show the full error state.
+- The local page skeleton holds until agent visibility and ordering are ready, so agents hidden in settings no longer flash into the list before disappearing.
+- Archive loading shows its skeleton in the content area while the sidebar stays usable.
+- Repo detail disables install, removal, and selection actions while the repo fails to load, and an already-open install dialog keeps cancel available with confirm disabled.
+- Translation settings show neutral loading placeholders instead of the inferred language and a switch that only looks off while preferences are still being read.
+
 ## [1.3.1] — 2026-11-28
 
 ### Added
