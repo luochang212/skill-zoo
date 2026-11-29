@@ -177,7 +177,11 @@ function InstalledSkillsSkeleton({
             <div className="flex-1 min-h-0 flex gap-0 relative -mr-6">
               <div className="flex-1 min-w-0 overflow-clip pt-1">
                 <div className="h-full pr-6 @container/main">
-                  {viewMode === "grid" ? <SkeletonGrid /> : <SkeletonList />}
+                  {viewMode === "grid" ? (
+                    <SkeletonGrid />
+                  ) : (
+                    <SkeletonList showStar={category.type !== "archived"} />
+                  )}
                 </div>
               </div>
               {category.type === "repo" && (
@@ -210,11 +214,11 @@ function SkeletonSidebar() {
       </div>
       <ScrollArea className="flex-1">
         <div className="space-y-0.5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex items-center gap-2.5 px-4 py-2.5">
+          {["w-9", "w-14", "w-[4.5rem]", "w-12", "w-16"].map((width) => (
+            <div key={width} className="flex h-10 items-center gap-2.5 px-4">
               <Skeleton className="h-4 w-4 rounded shrink-0" />
-              <Skeleton className="h-3.5 flex-1" />
-              <Skeleton className="h-4 w-7 rounded-full shrink-0" />
+              <Skeleton className={cn("h-2.5", width)} />
+              <Skeleton className="ml-auto h-4 w-6 shrink-0 rounded-full opacity-60" />
             </div>
           ))}
           <div className="flex items-center gap-2.5 px-4 py-2.5">
@@ -225,7 +229,7 @@ function SkeletonSidebar() {
           </div>
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="flex items-center px-4 py-2 pl-8">
-              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-2.5 w-24 opacity-60" />
             </div>
           ))}
         </div>
@@ -283,8 +287,9 @@ function SkeletonGrid() {
   );
 }
 
-function SkeletonList() {
+function SkeletonList({ showStar }: { showStar: boolean }) {
   const { ref, count } = useSkeletonCount(Infinity, 36, 0);
+  const titleWidths = ["w-20", "w-32", "w-24", "w-36"];
   return (
     <div ref={ref} className="h-full overflow-hidden flex flex-col">
       <div className="flex items-center gap-4 px-5 py-1.5 border-b border-border/40">
@@ -302,14 +307,20 @@ function SkeletonList() {
             <Skeleton className="h-4 w-4 rounded" />
           </div>
           <div className="w-48 shrink-0 min-w-0 flex items-center gap-2">
-            <Skeleton className="h-4 flex-1" />
+            <Skeleton className={cn("h-2.5", titleWidths[i % titleWidths.length])} />
             {i % 4 === 0 && <Skeleton className="h-4 w-8 rounded-full shrink-0" />}
           </div>
-          <Skeleton className="h-3 flex-1 min-w-0 hidden @2xl/main:block" />
-          <Skeleton className="h-3 w-28 shrink-0 hidden @md/main:block" />
-          <div className="w-8 shrink-0 hidden @lg/main:flex justify-center">
-            <Skeleton className="h-4 w-4 rounded-full" />
+          <div className="hidden min-w-0 flex-1 @2xl/main:block">
+            <Skeleton className="h-2 w-3/4 max-w-64 opacity-60" />
           </div>
+          <div className="hidden w-28 shrink-0 @md/main:block">
+            <Skeleton className="h-2 w-16 opacity-60" />
+          </div>
+          {showStar && (
+            <div className="w-8 shrink-0 hidden @lg/main:flex justify-center">
+              <Skeleton className="h-4 w-4 rounded-full" />
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -868,11 +879,11 @@ export const InstalledSkills = memo(function InstalledSkills({
           )}
           {isArchiveView && archivedLoading ? (
             <div
-              className="flex-1 min-h-0 overflow-clip"
+              className="flex-1 min-h-0 overflow-clip @container/main"
               role="status"
               aria-label={t("common.loading")}
             >
-              {viewMode === "grid" ? <SkeletonGrid /> : <SkeletonList />}
+              {viewMode === "grid" ? <SkeletonGrid /> : <SkeletonList showStar={false} />}
             </div>
           ) : isArchiveView && archivedError && !archivedSkills ? null : category.type ===
             "consistency" ? (

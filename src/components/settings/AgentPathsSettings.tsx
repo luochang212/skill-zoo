@@ -182,9 +182,18 @@ export function AgentPathsSettings() {
         {failedQuery ? (
           <QueryErrorState className="p-4" onRetry={() => failedQuery.refetch()} />
         ) : loading ? (
-          <div className="space-y-3 p-4" role="status" aria-label={t("common.loading")}>
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-4 w-56 max-w-full" />
+          <div
+            className="flex items-center gap-3 bg-card p-4"
+            role="status"
+            aria-label={t("common.loading")}
+          >
+            <div className="w-7 shrink-0" aria-hidden="true" />
+            <Skeleton className="size-8 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-2.5 w-24 max-w-full" />
+              <Skeleton className="h-2 w-44 max-w-full opacity-60" />
+            </div>
+            <Skeleton className="h-2.5 w-4 shrink-0 opacity-60 sm:w-12" />
           </div>
         ) : (
           <Reorder.Group
