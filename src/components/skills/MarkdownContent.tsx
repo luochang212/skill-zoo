@@ -85,10 +85,10 @@ function FrontmatterCard({ data }: { data: Record<string, unknown> }) {
 
   return (
     <div className="mb-4 not-prose">
-      <table className="reader-metadata w-full border-collapse rounded-lg overflow-hidden border border-border table-fixed">
+      <table className="reader-metadata w-full border-separate border-spacing-0 rounded-lg overflow-hidden border border-border table-fixed">
         <tbody>
           {entries.map(([key, value]) => (
-            <tr key={key} className="border-b border-border last:border-b-0">
+            <tr key={key} className="[&:not(:last-child)>td]:border-b [&>td]:border-border">
               <td className="px-3 py-1.5 font-mono font-medium text-muted-foreground bg-muted/40 w-32 align-top shrink-0">
                 {key}
               </td>
@@ -181,6 +181,32 @@ function rehypeBadgeRows() {
   };
 }
 
+function rehypeInlineCodeWrap() {
+  return (tree: HastNode) => {
+    const walk = (node: HastNode) => {
+      if (node.tagName === "pre") return;
+      if (node.tagName === "code" && node.children?.length === 1) {
+        const [text] = node.children;
+        if (text?.type === "text" && text.value) {
+          const parts = text.value.split(/(?<=[/.,])(?=[\w"$~])/);
+          if (parts.length > 1) {
+            const [first, ...rest] = parts;
+            node.children = [{ type: "text", value: first }];
+            for (const value of rest) {
+              node.children.push(
+                { type: "element", tagName: "wbr", properties: {}, children: [] },
+                { type: "text", value },
+              );
+            }
+          }
+        }
+      }
+      node.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
 function rehypeHeadingIds() {
   return (tree: HastNode) => {
     const used = new Set<string>();
@@ -257,6 +283,7 @@ export const MarkdownContent = memo(function MarkdownContent({
           rehypeBadgeRows,
           rehypeHighlight,
           rehypeHeadingIds,
+          rehypeInlineCodeWrap,
         ]}
         urlTransform={(url, key) =>
           key === "src"

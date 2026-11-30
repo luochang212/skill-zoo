@@ -71,6 +71,17 @@ describe("MarkdownContent frontmatter", () => {
 });
 
 describe("MarkdownContent reader semantics", () => {
+  it("adds wrap opportunities to inline code without changing copied text or code blocks", () => {
+    const literal = '$CODEX_HOME/skills,params._meta["openai/ui"]';
+    const { container } = render(
+      <MarkdownContent content={["`" + literal + "`", "", "~~~", literal, "~~~"].join("\n")} />,
+    );
+    const inline = container.querySelector("p code");
+    expect(inline?.querySelectorAll("wbr")).toHaveLength(4);
+    expect(inline?.textContent).toBe(literal);
+    expect(container.querySelector("pre code")?.textContent).toBe(literal + "\n");
+    expect(container.querySelector("pre wbr")).toBeNull();
+  });
   it("preserves code content across highlighted, plain, indented and unsupported blocks", () => {
     const { container } = render(<MarkdownContent content={readerFixture} />);
     const blocks = [...container.querySelectorAll("pre > code")];

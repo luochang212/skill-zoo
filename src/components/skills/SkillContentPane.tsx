@@ -804,7 +804,7 @@ export const SkillContentPane = memo(function SkillContentPane({
                 onScroll={onPreviewScroll}
               >
                 <div
-                  className="px-5 py-4 pr-5"
+                  className="skill-document-preview px-5 py-4"
                   lang={showTranslated ? targetLanguage : undefined}
                   aria-busy={contentLoading || awaitingCachedTranslation}
                 >
