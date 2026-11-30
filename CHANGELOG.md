@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.3] — 2026-12-01
+
+### Changed
+- Document preview typography: the reader gains a centered max-width column with larger responsive headings and tightened heading-to-content spacing, and inline code now offers line-wrap opportunities after path separators and punctuation without changing the copied text.
+- Skill cards show a subtle resting shadow in light and dark themes.
+- The project website was refreshed: rewritten feature copy, responsive screenshots with 660/1440 variants, agent icons converted to WebP with lazy loading, and an interactive local-library demo in the footer.
+
+### Fixed
+- Website: the scroll hint bounce pauses when the hero scrolls out of view, and two dead render-blocking font stylesheet requests were removed.
+
 ## [1.3.2] — 2026-11-30
 
 ### Changed
