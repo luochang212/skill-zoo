@@ -56,8 +56,8 @@ export const messages = {
     "en": "Discover & Browse"
   },
   "feat-discover-d": {
-    "zh": "按关键词搜索技能，或输入 GitHub 仓库链接直接浏览。精选仓库、推荐列表与最近访问，帮你找到需要的 Skill。",
-    "en": "Search skills by keyword or open a GitHub repository URL. Curated repos, recommendations, and recent visits help you find the skills you need."
+    "zh": "按关键词搜索技能，或输入 GitHub 仓库链接直接定位到匹配的子目录。精选仓库、推荐列表与最近访问，帮你找到需要的 Skill。",
+    "en": "Search skills by keyword or paste a GitHub repository URL to jump straight to the matching subtree. Curated repos, recommendations, and recent visits help you find the skills you need."
   },
   "feat-install": {
     "zh": "仓库详情与安装",
@@ -96,8 +96,8 @@ export const messages = {
     "en": "Global Settings"
   },
   "feat-settings-d": {
-    "zh": "管理主题、语言、内置与自定义编程工具。更新管理器集中检查和更新技能；可选 GitHub Token 提高 API 配额，避免仓库信息读取受限。",
-    "en": "Manage themes, languages, and built-in or custom coding agents. Check and apply skill updates in one manager. An optional GitHub token raises API limits for more reliable repository information."
+    "zh": "管理主题、语言、内置与自定义编程工具。更新管理器集中检查和更新技能；可选 GitHub Token 提高 API 配额。技能内容可由 AI 翻译成你的阅读语言，模型与译文缓存均可配置。",
+    "en": "Manage themes, languages, and built-in or custom coding agents. Check and apply skill updates in one manager. An optional GitHub token raises API limits. Skill content can be translated into your reading language with AI, with a configurable model and cached results."
   },
   "design-eyebrow": {
     "zh": "设计哲学",
