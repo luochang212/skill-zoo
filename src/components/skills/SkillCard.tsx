@@ -37,7 +37,7 @@ export function SkillCard({
 
   return (
     <Card
-      className="group h-full rounded-xl hover:shadow-[0_4px_10px_-4px_rgb(0_0_0/0.14)] hover:-translate-y-0.5 transition-all duration-200"
+      className="group h-full rounded-xl shadow-xs hover:shadow-[0_4px_8px_-2px_rgb(0_0_0/0.12)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.20)] dark:hover:shadow-[0_4px_8px_-2px_rgb(0_0_0/0.30)] hover:-translate-y-0.5 transition-all duration-200"
       data-selectable={selectable ? "" : undefined}
     >
       <CardHeader className="px-4 pt-4 pb-1">
