@@ -34,15 +34,32 @@ for (const [route, lang, title] of [[base, 'en', 'Feature System'], [base + 'zh/
   test(`${lang} images, carousel and responsive layout`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
+    const logoRequests: string[] = [];
+    page.on('request', request => {
+      if (request.url().includes('/agent-icons/')) logoRequests.push(request.url());
+    });
     await page.goto(route);
     await expect(page.locator('.carousel-card')).toHaveCount(3);
-    await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+    expect(logoRequests).toHaveLength(0);
+    await expect(page.locator('#carousel-dots button').nth(1)).toHaveAccessibleName(
+      lang === 'zh-CN' ? /推荐横幅/ : /featured banners/,
+    );
     await expect(page.locator('.carousel-card img').first()).toHaveAttribute('src', base + 'screenshots/screenshot-1.webp');
     await page.locator('#carousel-wrapper').hover();
+    await expect.poll(() => page.locator('.carousel-card img').evaluateAll(images =>
+      images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
+    )).toBe(true);
+    await expect.poll(() => page.locator('.carousel-card img').first().evaluate(image =>
+      image instanceof HTMLImageElement ? image.currentSrc : '',
+    )).toMatch(/screenshot-1-660\.webp$/);
     await page.locator('#carousel-dots button').nth(1).click();
     await expect(page.locator('#carousel-dots button').nth(1)).toHaveClass('active');
     await page.locator('#carousel-dots button').nth(2).click();
     await expect(page.locator('#carousel-dots button').nth(2)).toHaveClass('active');
+    await page.locator('.agent-grid').scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('.agent-icon img').evaluateAll(images =>
+      images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
+    )).toBe(true);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.locator('#nav-toggle').click();
@@ -224,4 +241,42 @@ test('install modal closes by its close button and backdrop', async ({ page }) =
   await page.locator('#install-modal').dispatchEvent('click');
   await expect(page.locator('#install-modal')).toBeHidden();
   await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
+});
+
+test('footer demo can search, filter, favorite, and switch layouts', async ({ page }) => {
+  await page.goto(base);
+  const demo = page.locator('#zoo-mockup');
+  const cards = demo.locator('.m-card:visible');
+  const search = demo.getByRole('searchbox');
+  await expect(cards).toHaveCount(15);
+  await demo.getByRole('button', { name: 'Archive 1', exact: true }).click();
+  await expect(cards).toHaveText(/release-notes-v1/);
+  await expect(cards.locator('.m-card-top > svg')).toHaveCSS('width', '13px');
+  await demo.getByRole('button', { name: 'All 15', exact: true }).click();
+  const repositories = demo.getByRole('button', { name: 'Repositories', exact: true });
+  await repositories.click();
+  await expect(demo.getByRole('button', { name: 'cloudflare/skills' })).toBeHidden();
+  await repositories.click();
+  await expect(demo.getByRole('button', { name: 'cloudflare/skills' })).toBeVisible();
+  await demo.getByRole('button', { name: 'cloudflare/skills' }).click();
+  await expect(cards).toHaveCount(7);
+  await demo.getByRole('button', { name: 'All 15', exact: true }).click();
+  await search.fill('webapp-testing');
+  await expect(cards).toHaveCount(1);
+  const favorite = cards.getByRole('button', { name: 'Favorites · webapp-testing' });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true');
+  await search.clear();
+  await demo.getByRole('button', { name: 'Favorites 6', exact: true }).click();
+  await expect(cards).toHaveCount(6);
+  await demo.getByRole('button', { name: 'Cursor', exact: true }).click();
+  await expect(cards).toHaveCount(1);
+  await demo.getByRole('button', { name: 'List view', exact: true }).click();
+  await expect(demo.locator('.m-card-grid')).toHaveClass(/m-card-list/);
+  await demo.getByRole('button', { name: 'Grid view', exact: true }).click();
+  await expect(demo.locator('.m-card-grid')).not.toHaveClass(/m-card-list/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(demo).toBeVisible();
+  await search.fill('no-such-skill');
+  await expect(demo.getByRole('status')).toHaveText('No matching skills');
 });

@@ -1,17 +1,34 @@
 ---
 import { basePath } from '../lib/paths';
+import { useTranslations, type Lang } from '../i18n/ui';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = useTranslations(lang);
 const screenshots = [
-  ['screenshot-1.webp', 'Local skill management with agent filters, favorites, and archives'],
-  ['screenshot-2.webp', 'Discover skills and GitHub repositories'],
-  ['screenshot-3.webp', 'Skill editor with file tree and split Markdown preview'],
+  ['screenshot-1.webp', t('screenshot-local')],
+  ['screenshot-2.webp', t('screenshot-discover')],
+  ['screenshot-3.webp', t('screenshot-editor')],
 ];
 ---
 
 <div class="carousel-wrapper" id="carousel-wrapper" data-reveal style="--r-delay: 240ms">
   <div class="carousel" id="carousel">
-    {screenshots.map(([file, alt]) => (
+    {screenshots.map(([file, alt], index) => (
       <div class="carousel-card">
-        <img src={basePath + 'screenshots/' + file} alt={alt} width="2200" height="1400" draggable="false" />
+        <img
+          src={basePath + 'screenshots/' + file}
+          srcset={[
+            ...[660, 1440].map((width) => basePath + 'screenshots/' + file.replace('.webp', '-' + width + '.webp') + ' ' + width + 'w'),
+            basePath + 'screenshots/' + file + ' 2200w',
+          ].join(', ')}
+          sizes="(max-width: 767px) 75vw, (max-width: 860px) 70vw, (min-width: 1600px) 46vw, 42vw"
+          alt={alt}
+          width="2200"
+          height="1400"
+          loading={index === 0 ? 'eager' : 'lazy'}
+          decoding="async"
+          draggable="false"
+        />
       </div>
     ))}
   </div>

@@ -153,20 +153,71 @@ updateNavTheme();
   els.forEach((el) => io.observe(el));
 })();
 
-(() => {
-  const stars = document.querySelectorAll(".m-card-grid .m-card-star");
-  if (!stars.length) return;
-  const indices = Array.from({ length: stars.length }, (_, i) => i);
-  for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [indices[i], indices[j]] = [indices[j], indices[i]];
+const mockup = document.getElementById("zoo-mockup");
+const search = mockup.querySelector(".m-search");
+const grid = mockup.querySelector(".m-card-grid");
+const cards = grid.querySelectorAll(".m-card");
+const viewToggle = mockup.querySelector(".m-view-toggle");
+const repoToggle = mockup.querySelector(".m-repo-toggle");
+const repositories = document.getElementById("demo-repositories");
+const empty = mockup.querySelector(".m-empty");
+const favoriteCount = mockup.querySelector("[data-demo-favorite-count]");
+
+function filterMockup() {
+  const query = search.value.trim().toLowerCase();
+  const category = mockup.querySelector("[data-category].active").dataset.category;
+  const agent = mockup.querySelector("[data-agent].active").dataset.agent;
+  let visible = 0;
+  let favorites = 0;
+  for (const card of cards) {
+    const archived = card.hasAttribute("data-archived");
+    const starred = !!card.querySelector('.m-card-star[aria-pressed="true"]');
+    favorites += Number(starred);
+    const matchesCategory = archived ? category === "archived" :
+      category === "all" ||
+      (category === "starred" && starred) ||
+      ((category === "mine" || category === "unassigned") && !card.dataset.repo) ||
+      category === card.dataset.repo;
+    card.hidden =
+      !matchesCategory ||
+      (agent !== "all" && !card.dataset.agents?.split("|").includes(agent)) ||
+      !card.textContent.toLowerCase().includes(query);
+    visible += Number(!card.hidden);
   }
-  const filled = new Set(indices.slice(0, 5));
-  stars.forEach((el, i) => {
-    if (filled.has(i)) {
-      el.classList.add("filled");
-    } else {
-      el.textContent = "☆";
-    }
-  });
-})();
+  favoriteCount.textContent = String(favorites);
+  empty.hidden = visible > 0;
+}
+
+search.addEventListener("input", filterMockup);
+mockup.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button === repoToggle) {
+    repositories.hidden = !repositories.hidden;
+    repoToggle.setAttribute("aria-expanded", String(!repositories.hidden));
+    return;
+  }
+  if (button === viewToggle) {
+    const list = grid.classList.toggle("m-card-list");
+    viewToggle.children[0].classList.toggle("active", !list);
+    viewToggle.children[1].classList.toggle("active", list);
+    viewToggle.setAttribute("aria-label", list ? viewToggle.dataset.gridLabel : viewToggle.dataset.listLabel);
+    grid.scrollTop = 0;
+    return;
+  }
+  if (button.matches(".m-card-star")) {
+    const next = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", String(next));
+    button.classList.toggle("filled", next);
+  } else {
+    const group = ["category", "agent"].find((key) => key in button.dataset);
+    if (!group) return;
+    const previous = mockup.querySelector(`[data-${group}].active`);
+    previous.classList.remove("active");
+    previous.setAttribute("aria-pressed", "false");
+    button.classList.add("active");
+    button.setAttribute("aria-pressed", "true");
+    grid.scrollTop = 0;
+  }
+  filterMockup();
+});

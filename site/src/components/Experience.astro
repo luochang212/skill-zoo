@@ -17,9 +17,9 @@ const t = useTranslations(lang);
     >{t("ux-lead")}</p>
 
     <div class="card-grid" data-reveal style="--r-delay: 240ms">
-      <div class="card dark-card" style="grid-column: span 2">
+      <div class="card dark-card experience-task-card">
         <div
-          class="icon icon-sm"
+          class="icon"
           style="background: rgba(197, 102, 59, 0.12); color: #c5663b"
         >
           <svg
@@ -30,21 +30,14 @@ const t = useTranslations(lang);
             stroke="currentColor"
             stroke-width="1.8"
             stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            <path d="M12 3v12m-4-4 4 4 4-4M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
           </svg>
         </div>
-        <h3 data-i18n="ux-opt-title">{t("ux-opt-title")}</h3>
-        <pre
-          class="no-copy"
-          style="
-            background: rgba(0, 0, 0, 0.2);
-            border-color: rgba(255, 255, 255, 0.06);
-          "
-        ><span style="color:#C5663B;">onMutate:</span>  取消进行中查询 → 快照当前缓存 → 立即修改 UI
-<span style="color:#C5663B;">onError:</span>   回滚至快照状态
-<span style="color:#C5663B;">onSettled:</span> 失效相关查询，触发后台重新获取</pre>
-        <p style="margin-top: 10px" data-i18n="ux-opt-desc">{t("ux-opt-desc")}</p>
+        <h3 data-i18n="ux-tasks-title">{t("ux-tasks-title")}</h3>
+        <p data-i18n="ux-tasks-desc">{t("ux-tasks-desc")}</p>
       </div>
       <div class="card dark-card">
         <div

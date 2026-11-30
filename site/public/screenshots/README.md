@@ -1,26 +1,24 @@
 # Landing page screenshots
 
-Refreshed on 2026-10-21 from the current desktop frontend on `main`.
+Captured on 2026-11-30 from the desktop frontend at commit `1daf64d`.
 
 | File | View |
 | --- | --- |
-| `screenshot-1.webp` | Local skill management: agent filters, favorites, archives, and repositories |
-| `screenshot-2.webp` | Discover: unified search, bundled banners, and recommended repositories |
-| `screenshot-3.webp` | Skill detail: file tree, Markdown editor, and split preview |
+| `screenshot-1.webp` | Local skill library with agent filters, favorites, archives, and repositories |
+| `screenshot-2.webp` | Discover with the Anatomy banner and curated repositories |
+| `screenshot-3.webp` | The illustrative `design-review` skill with an expanded file tree and a split Markdown preview |
 
-The images were captured in a browser using the real React UI with isolated,
-mocked Tauri IPC responses. They are interface previews, not native-window or
-end-to-end backend captures.
+Both website languages share the same Chinese-language images. The images use
+the real React UI in Chromium with mocked Tauri IPC. Local skill records,
+and editor content are illustrative.
+Banners and curated repository metadata come from `src-tauri/resources/`. Captures used
+no personal skill files, credentials, or home paths.
 
-Capture settings: 1100 × 700 CSS pixels, 2× pixel density, light theme, Chinese
-locale. Output: 2200 × 1400 WebP at quality 88. No native window frame was added.
+Capture at 1100 × 700 CSS pixels, 2× pixel density, and light theme. Export
+2200 × 1400 lossless WebP images. The browser captures exclude native
+window decorations.
 
-Repository recommendations and banners come from `src-tauri/resources/`. Local
-skill records, descriptions, installation state, and the `release-checklist`
-content are illustrative. No user credentials, private skills, or real home
-paths were used. Screenshot tooling and mocks were kept outside the app source.
-
-When refreshing, use the current UI and the same viewport, theme, and scale.
-Keep all three output dimensions and the carousel aspect ratio in
-`site/src/scripts/carousel.js` and `site/src/styles/global.css` aligned. Check the resulting page in both languages and at
-desktop and mobile widths.
+Regenerate each image’s 660px and 1440px WebP variants from the full-size
+export. When replacing the images, keep their dimensions aligned with the carousel
+aspect ratio in `site/src/scripts/carousel.js` and `site/src/styles/global.css`.
+Check both website languages at desktop and mobile widths.
