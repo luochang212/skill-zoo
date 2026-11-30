@@ -41,6 +41,9 @@ Local Agent Skills Manager: Discover, install, and manage skills for AI coding t
 - **Security Audit**: View community audit scores from skills.sh
 - **Consistency Check**: Proactively detect three types of inconsistencies and prompt fixes
 - **Skill Archive**: Move skills into the archive as temporary storage to reduce context load
+- **Skill Translation**: Translate skill content into your reading language with AI, with a configurable model and cached results
+- **Common Commands**: Keep frequently used skill commands in the tray menu and click to copy
+- **Usage Habits**: Review historical skill usage over time
 - **CLI + WUI**: Provide Skill Zoo control surfaces for Coding Agents and humans
 
 ## 🙌 CLI
@@ -64,7 +67,7 @@ Download the latest build from [Releases](https://github.com/luochang212/skill-z
 
 ### macOS
 
-1. Download the `.dmg`.
+1. Download the `.dmg` (requires macOS 14 or later).
 2. Open it and drag `skill-zoo.app` into `Applications`.
 
 ### Windows
@@ -86,7 +89,7 @@ chmod +x Skill-Zoo-*-Linux-*.AppImage
 ## 😇 Trust & Security
 
 - **Auditable Code**: 100% open source. Every build runs on GitHub Actions for anyone to inspect.
-- **Connects On Demand**: No background polling. Network only fires on browse or install, plus an occasional automatic check for app updates (at launch when a cached update exists, and in Settings at most once per day).
+- **Connects On Demand**: No background polling. Network only fires on user-triggered actions (browse, install, and AI translation via your configured model), plus an occasional automatic check for app updates (at launch when a cached update exists, and in Settings at most once per day).
 - **You Stay in Control**: Any operation that touches real files (delete, move, overwrite) asks for confirmation first.
 
 ## 💡 Contributing
