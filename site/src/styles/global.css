@@ -384,7 +384,8 @@ body {
 .hero-zoo.paused::after,
 .hero-zoo.paused .hero-grid,
 .hero-zoo.paused .glowing-txt,
-.hero-zoo.paused .faulty-letter {
+.hero-zoo.paused .faulty-letter,
+.hero-zoo.paused .scroll-hint {
   animation-play-state: paused;
 }
 /* ── Section shell ── */
