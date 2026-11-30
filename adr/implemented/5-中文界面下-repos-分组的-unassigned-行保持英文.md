@@ -9,6 +9,8 @@ paths:
   - src/i18n/zh.json
   - src/i18n/en.json
   - src/components/skills/SkillSidebar.tsx
+  - site/src/i18n/ui.ts
+  - site/src/components/GetStarted.astro
 ---
 
 # ADR: 5 中文界面下 repos 分组的 unassigned 行保持英文
@@ -26,7 +28,7 @@ agent 会反复把这个值当成未完成的翻译去补完。最近一次以 `
 - `sidebar.unassigned` 在任何界面语言下都渲染 `Unassigned`。英文在这里是正确值，不是缺失值。
 - `zh.json` 保留一个与英文值相同的显式键，而不是删掉该键：缺失条目与疏漏无法区分，恰好招来这条记录所禁止的翻译；而写入相同的显式值能让 bundle 保持完整镜像，键位一致性检查才有意义。
 - 例外的划定依据是这一行的邻居，而非它自身的内容：一个标签，只要其可见邻居是仓库标识，就保持英文。它不在任何别处授权英文。仓库表头本身、计数、空状态、tooltip，以及其他所有字符串，都跟随界面语言。放进这个仓库列表的新行适用同一判据；针对列表本身的标签则要翻译。
-- 这是应用唯一一处有意的例外。出现第二个要另立记录，而不是把这条规则读宽。
+- 例外目前落在两处，判据相同：桌面端本地页侧边栏（`sidebar.unassigned`），以及项目网站 footer 应用 mockup 的侧栏（`demo-unassigned`）。后者是前者的同构镜像——同一列仓库标识、同一个「没有仓库」的哨兵行——面向的同样是中文读者。除此之外不授权任何英文；出现第三处时按同一判据扩写本记录，而不是新开一条。
 
 ## Alternatives considered
 
@@ -41,4 +43,4 @@ agent 会反复把这个值当成未完成的翻译去补完。最近一次以 `
 
 ### Verification
 
-`src/i18n/zh.json` 中为 `"unassigned": "Unassigned"`，`src/components/skills/SkillSidebar.tsx` 在 repos 列表末尾通过唯一的 `t("sidebar.unassigned")` 调用点渲染它。`adrkit validate --all` 通过。本条取代的错误状态是 `8d147f8`。
+`src/i18n/zh.json` 中为 `"unassigned": "Unassigned"`，`src/components/skills/SkillSidebar.tsx` 在 repos 列表末尾通过唯一的 `t("sidebar.unassigned")` 调用点渲染它。网站侧同理：`site/src/i18n/ui.ts` 的 `"demo-unassigned"` 在两种语言下都是显式的 `"Unassigned"`，由 `site/src/components/GetStarted.astro` 渲染在 demo 侧栏仓库列表末尾。`adrkit validate --all` 通过。本条取代的错误状态是 `8d147f8`。
