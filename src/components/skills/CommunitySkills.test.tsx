@@ -1,6 +1,6 @@
 import "@/i18n";
 import { act, render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommunitySkills, diversifySkills } from "./CommunitySkills";
 import type { CatalogSkill } from "@/types/skills";
 const mocks = vi.hoisted(() => ({ result: {} as Record<string, unknown>, hook: vi.fn() }));
@@ -18,6 +18,7 @@ const skill = (source: string, skillId: string): CatalogSkill => ({
   weeklyInstalls: [100, 300, 200, 500, 400, 800, 700, 900],
 });
 describe("community discovery", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("spreads repository exposure without losing skills", () => {
     const skills = [skill("a/repo", "one"), skill("a/repo", "two"), skill("b/repo", "three")];
     expect(diversifySkills(skills).map((s) => s.skillId)).toEqual(["one", "three", "two"]);
@@ -110,8 +111,8 @@ describe("community discovery", () => {
     expect(cards().every((li) => !li.classList.contains("animate-catalog-card-in"))).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "Hot" }));
+    expect(cards()).toHaveLength(12);
     expect(cards().every((li) => !li.classList.contains("animate-catalog-card-in"))).toBe(true);
-    vi.unstubAllGlobals();
   });
   it("opens the exact source slug, auto-extends on scroll, and switches metrics", () => {
     const observer = { callback: null as IntersectionObserverCallback | null };
@@ -123,8 +124,15 @@ describe("community discovery", () => {
       unobserve = vi.fn();
       disconnect = vi.fn();
     }
+    const loadNextBatch = () =>
+      act(() =>
+        observer.callback?.(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        ),
+      );
     vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
-    const skills = Array.from({ length: 13 }, (_, i) => skill("owner/repo", `skill-${i}`));
+    const skills = Array.from({ length: 22 }, (_, i) => skill("owner/repo", `skill-${i}`));
     mocks.result = { data: { skills, fetchedAt: 123, stale: true }, isPending: false };
     const onOpen = vi.fn();
     const { container } = render(<CommunitySkills onOpen={onOpen} />);
@@ -135,16 +143,27 @@ describe("community discovery", () => {
     expect(screen.queryByText("skill-12")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^skill-0 ·/ }));
     expect(onOpen).toHaveBeenCalledWith(skills[0]);
-    act(() =>
-      observer.callback?.(
-        [{ isIntersecting: true } as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      ),
-    );
-    expect(screen.getByText("skill-12")).toBeTruthy();
+    loadNextBatch();
+    const firstCard = screen.getByRole("button", { name: /^skill-1 ·/ }).closest("li");
+    const firstBatch = screen.getByRole("button", { name: /^skill-13 ·/ }).closest("li");
+    expect(firstCard).toHaveClass("animate-catalog-card-in");
+    expect(firstBatch).toHaveClass("animate-catalog-card-in");
+    expect(firstBatch?.style.animationDelay).toBe("25ms");
+    loadNextBatch();
+    const secondBatch = screen.getByRole("button", { name: /^skill-21 ·/ }).closest("li");
+    expect(secondBatch).toHaveClass("animate-catalog-card-in");
+    expect(secondBatch?.style.animationDelay).toBe("0ms");
+    expect(firstBatch).toHaveClass("animate-catalog-card-in");
+    expect(firstBatch?.style.animationDelay).toBe("25ms");
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(mocks.hook).toHaveBeenLastCalledWith("trending");
     expect(screen.getAllByText(/installs · 24h/)).toHaveLength(12);
-    vi.unstubAllGlobals();
+    loadNextBatch();
+    expect(screen.getByRole("button", { name: /^skill-1 ·/ }).closest("li")).not.toHaveClass(
+      "animate-catalog-card-in",
+    );
+    expect(screen.getByRole("button", { name: /^skill-13 ·/ }).closest("li")).toHaveClass(
+      "animate-catalog-card-in",
+    );
   });
 });

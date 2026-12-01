@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Discover keeps each card batch’s staggered entrance timing when more cards load. Switching catalog tabs still shows the first batch immediately.
+- Local folder selection stays attached to the invoking window on Windows and macOS.
+- Frozen Bun installs resolve the Windows x64 oxlint binding.
+
 ## [1.3.3] — 2026-12-01
 
 ### Changed

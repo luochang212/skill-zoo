@@ -24,6 +24,7 @@ export function diversifySkills(skills: CatalogSkill[]) {
   return result;
 }
 
+const INITIAL_LIMIT = 12;
 const BATCH = 9;
 
 function TrendSparkline({ values }: { values: number[] }) {
@@ -125,8 +126,8 @@ function CatalogCardSkeleton({ showTrend }: { showTrend: boolean }) {
 export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => void }) {
   const { t, i18n } = useTranslation();
   const [kind, setKind] = useState<CatalogKind>("popular");
-  const [limit, setLimit] = useState(12);
-  const [entranceStart, setEntranceStart] = useState(0);
+  const [limit, setLimit] = useState(INITIAL_LIMIT);
+  const [animateFirstBatch, setAnimateFirstBatch] = useState(true);
   const [skeletonRows, setSkeletonRows] = useState(3);
   const { data, isPending, isError, refetch } = useSkillCatalog(kind);
   const skills = diversifySkills(data?.skills ?? []);
@@ -137,7 +138,6 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setEntranceStart(limit);
           setLimit((current) => Math.min(current + BATCH, skills.length));
         }
       },
@@ -165,8 +165,8 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
     if (value === kind) return;
     setSkeletonRows(skills.length > 0 ? Math.ceil(Math.min(limit, skills.length) / columns) : 3);
     setKind(value);
-    setLimit(12);
-    setEntranceStart(limit);
+    setLimit(INITIAL_LIMIT);
+    setAnimateFirstBatch(false);
   };
   const number = new Intl.NumberFormat(i18n.language, {
     notation: "compact",
@@ -247,8 +247,13 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
             {skills.slice(0, limit).map((skill, index) => (
               <li
                 key={`${skill.source}/${skill.skillId}`}
-                className={cn("min-w-0", index >= entranceStart && "animate-catalog-card-in")}
-                style={{ animationDelay: `${Math.max(0, index - entranceStart) * 25}ms` }}
+                className={cn(
+                  "min-w-0",
+                  (animateFirstBatch || index >= INITIAL_LIMIT) && "animate-catalog-card-in",
+                )}
+                style={{
+                  animationDelay: `${(index < INITIAL_LIMIT ? index : (index - INITIAL_LIMIT) % BATCH) * 25}ms`,
+                }}
               >
                 <article className="h-full">
                   <button
