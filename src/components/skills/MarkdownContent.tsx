@@ -85,10 +85,10 @@ function FrontmatterCard({ data }: { data: Record<string, unknown> }) {
 
   return (
     <div className="mb-4 not-prose">
-      <table className="reader-metadata w-full border-separate border-spacing-0 rounded-lg overflow-hidden border border-border table-fixed">
+      <table className="reader-metadata w-full border-collapse rounded-lg overflow-hidden table-fixed">
         <tbody>
           {entries.map(([key, value]) => (
-            <tr key={key} className="[&:not(:last-child)>td]:border-b [&>td]:border-border">
+            <tr key={key} className="border-b border-border last:border-b-0">
               <td className="px-3 py-1.5 font-mono font-medium text-muted-foreground bg-muted/40 w-32 align-top shrink-0">
                 {key}
               </td>
