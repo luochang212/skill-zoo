@@ -190,10 +190,9 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let tray_icon =
         tauri::image::Image::from_bytes(include_bytes!("../../icons/tray-windows.png"))?;
-    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+    let tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        .icon(tray_icon)
+        .icon_templated(tray_icon)
         .tooltip("Skill Zoo")
         .show_menu_on_left_click(true)
         .on_menu_event(handle_tray_menu_event)
@@ -205,11 +204,6 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
                 skill_usage_cache::refresh_selected(tray.app_handle());
             }
         });
-
-    #[cfg(target_os = "macos")]
-    {
-        tray = tray.icon_as_template(true);
-    }
 
     tray.build(app)?;
 

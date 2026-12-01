@@ -11,7 +11,6 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, State};
-use tauri_plugin_dialog::DialogExt;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -234,22 +233,6 @@ pub fn preview_agent_removal(
         return Err("Built-in agents cannot be removed".into());
     }
     preview_path(&state, &path, Some(&agent_id))
-}
-
-#[tauri::command]
-pub async fn pick_agent_directory(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
-    let selected =
-        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_folder())
-            .await
-            .map_err(|e| e.to_string())?;
-    selected
-        .map(|p| {
-            p.into_path()
-                .map(|p| p.to_string_lossy().into_owned())
-                .map_err(|e| e.to_string())
-        })
-        .transpose()
-        .map_err(CommandError::from)
 }
 
 #[tauri::command]

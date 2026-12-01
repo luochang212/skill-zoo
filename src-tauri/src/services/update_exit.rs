@@ -1,8 +1,8 @@
 use crate::persistence::Settings;
 use crate::store::AppState;
+use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 pub const CLOSE_TO_TRAY_SETTING: &str = "close_to_tray";
 
@@ -122,20 +122,28 @@ pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
                     api.prevent_exit();
                     let labels = exit_labels(super::tray::current_language_code(app));
                     let handle = app.clone();
-                    app.dialog()
-                        .message(labels.message)
-                        .title(labels.title)
-                        .kind(MessageDialogKind::Warning)
-                        .buttons(MessageDialogButtons::OkCancelCustom(
-                            labels.quit,
-                            labels.cancel,
-                        ))
-                        .show(move |confirmed| {
+                    let _ = app.run_on_main_thread(move || {
+                        let future = AsyncMessageDialog::new()
+                            .set_title(labels.title)
+                            .set_description(labels.message)
+                            .set_level(MessageLevel::Warning)
+                            .set_buttons(MessageButtons::OkCancelCustom(
+                                labels.quit.clone(),
+                                labels.cancel,
+                            ))
+                            .show();
+                        std::thread::spawn(move || {
+                            let confirmed = match tauri::async_runtime::block_on(future) {
+                                MessageDialogResult::Ok | MessageDialogResult::Yes => true,
+                                MessageDialogResult::Custom(label) => label == labels.quit,
+                                _ => false,
+                            };
                             handle.state::<AppState>().update_exit.answer(confirmed);
                             if confirmed {
                                 handle.exit(code.unwrap_or(0));
                             }
                         });
+                    });
                 }
             }
         }

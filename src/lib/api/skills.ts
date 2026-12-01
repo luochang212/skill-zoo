@@ -25,6 +25,8 @@ export const skillsApi = {
 
   listExternalImports: () => invoke<ExternalImportInfo[]>("list_external_imports"),
 
+  pickFolder: () => invoke<string | null>("pick_folder"),
+
   scanExternalImportFolder: (path: string) =>
     invoke<ExternalImportCandidate[]>("scan_external_import_folder", { path }),
 

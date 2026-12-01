@@ -26,7 +26,7 @@ export const settingsApi = {
   previewAgentRemoval: (agentId: string) =>
     invoke<AgentPreview>("preview_agent_removal", { agentId }),
 
-  pickAgentDirectory: () => invoke<string | null>("pick_agent_directory"),
+  pickAgentDirectory: () => invoke<string | null>("pick_folder"),
 
   saveCustomAgent: (name: string, skillsDir: string, createDirectory: boolean, agentId?: string) =>
     invoke<AgentChangeResult>("save_custom_agent", { name, skillsDir, createDirectory, agentId }),

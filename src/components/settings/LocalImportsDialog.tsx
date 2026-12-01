@@ -1,4 +1,3 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -109,8 +108,8 @@ export function LocalImportsDialog({ open, onOpenChange }: LocalImportsDialogPro
   };
 
   const chooseFolder = async () => {
-    const selected = await openDialog({ directory: true, multiple: false });
-    if (typeof selected !== "string") return;
+    const selected = await skillsApi.pickFolder();
+    if (selected === null) return;
     setScanning(true);
     try {
       const result = await skillsApi.scanExternalImportFolder(selected);

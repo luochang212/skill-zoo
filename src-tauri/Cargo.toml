@@ -30,7 +30,6 @@ base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
-tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
@@ -45,6 +44,7 @@ serde_yaml = "0.9"
 url = "2.5"
 regex = "1.12"
 tempfile = "3"
+rfd = { version = "0.18", features = ["common-controls-v6", "gtk3"], default-features = false }
 zip = "9.0"
 sha2 = "0.11"
 notify = "9"

@@ -43,7 +43,6 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             {
@@ -155,7 +154,7 @@ pub fn run() {
             commands::skill::get_agent_configs,
             commands::agents::preview_custom_agent,
             commands::agents::preview_agent_removal,
-            commands::agents::pick_agent_directory,
+            commands::dialog::pick_folder,
             commands::agents::save_custom_agent,
             commands::agents::remove_custom_agent,
             commands::skill::get_banners,
