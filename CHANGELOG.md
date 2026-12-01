@@ -1,11 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.4] — 2026-12-02
+
+### Changed
+- Repository details have a wider information panel, and frontmatter metadata tables have a borderless layout.
+- Native dialogs use rfd directly, enabling the Tauri 2.13 upgrade. Desktop, CLI, and website dependencies were refreshed.
 
 ### Fixed
-- Discover keeps each card batch’s staggered entrance timing when more cards load. Switching catalog tabs still shows the first batch immediately.
+- Discover preserves the loading placeholder row count when switching catalog tabs. The first batch appears immediately after a switch, and additional batches fade in without interrupting earlier animations.
+- The header reserves space for the traffic-light controls on macOS. Linux and Windows use the same smaller logo inset.
 - Local folder selection stays attached to the invoking window on Windows and macOS.
-- Frozen Bun installs resolve the Windows x64 oxlint binding.
+- Frozen Bun installs include the missing native formatter bindings for Linux and Windows x64 and the Windows x64 linter binding.
 
 ## [1.3.3] — 2026-12-01
 
