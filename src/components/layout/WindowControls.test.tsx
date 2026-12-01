@@ -22,6 +22,7 @@ const WINDOWS_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36";
 const MAC_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15";
+const LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36";
 
 function stubUserAgent(value: string) {
   Object.defineProperty(window.navigator, "userAgent", { value, configurable: true });
@@ -117,24 +118,26 @@ it.each([false, true])(
   },
 );
 
-it.each([false, true])("drops the macOS logo inset on Windows (hideTabs=%s)", async (hideTabs) => {
-  stubUserAgent(WINDOWS_UA);
+it.each([false, true])("keeps the macOS logo inset on macOS (hideTabs=%s)", async (hideTabs) => {
+  stubUserAgent(MAC_UA);
   render(<Header view="local" onViewChange={() => {}} hideTabs={hideTabs} />);
 
-  expect(screen.getByText("Skill Zoo").closest("h1")!.parentElement).not.toHaveClass(
-    "pl-[5.75rem]",
-  );
+  const logoContainer = screen.getByText("Skill Zoo").closest("h1")!.parentElement!;
+  expect(logoContainer).toHaveClass("pl-[5.75rem]");
+  expect(logoContainer).not.toHaveClass("pl-9");
 });
 
-it.each([false, true])(
-  "keeps the macOS logo inset outside Windows (hideTabs=%s)",
-  async (hideTabs) => {
-    stubUserAgent(MAC_UA);
-    render(<Header view="local" onViewChange={() => {}} hideTabs={hideTabs} />);
+it.each([
+  ["Windows", WINDOWS_UA],
+  ["Linux", LINUX_UA],
+])("uses the shared logo inset on %s (no traffic lights)", async (_os, ua) => {
+  stubUserAgent(ua);
+  render(<Header view="local" onViewChange={() => {}} />);
 
-    expect(screen.getByText("Skill Zoo").closest("h1")!.parentElement).toHaveClass("pl-[5.75rem]");
-  },
-);
+  const logoContainer = screen.getByText("Skill Zoo").closest("h1")!.parentElement!;
+  expect(logoContainer).toHaveClass("pl-9");
+  expect(logoContainer).not.toHaveClass("pl-[5.75rem]");
+});
 
 it("centers header actions outside Windows", () => {
   stubUserAgent(MAC_UA);

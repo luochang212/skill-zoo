@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { isWindowsPlatform } from "@/lib/platform";
+import { isMacOSPlatform, isWindowsPlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { View } from "@/types/skills";
 
@@ -25,7 +25,7 @@ const LOGO_FONT = '"New York", "Iowan Old Style", "Sitka Text", Cambria, Georgia
 export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions }: HeaderProps) {
   const { t } = useTranslation();
   const windows = isWindowsPlatform();
-  const logoInset = windows ? "" : "pl-[5.75rem]";
+  const logoInset = isMacOSPlatform() ? "pl-[5.75rem]" : "pl-9";
   const [animating, setAnimating] = useState(false);
   const [initialDone, setInitialDone] = useState(false);
 
