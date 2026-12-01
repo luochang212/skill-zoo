@@ -127,6 +127,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
   const [kind, setKind] = useState<CatalogKind>("popular");
   const [limit, setLimit] = useState(12);
   const [entranceStart, setEntranceStart] = useState(0);
+  const [skeletonRows, setSkeletonRows] = useState(3);
   const { data, isPending, isError, refetch } = useSkillCatalog(kind);
   const skills = diversifySkills(data?.skills ?? []);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +163,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
   }, []);
   const switchKind = (value: CatalogKind) => {
     if (value === kind) return;
+    setSkeletonRows(skills.length > 0 ? Math.ceil(Math.min(limit, skills.length) / columns) : 3);
     setKind(value);
     setLimit(12);
     setEntranceStart(0);
@@ -210,7 +212,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
             aria-label={t("common.loading")}
             className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3"
           >
-            {Array.from({ length: columns * 3 }, (_, index) => (
+            {Array.from({ length: columns * skeletonRows }, (_, index) => (
               <CatalogCardSkeleton key={index} showTrend={kind === "popular"} />
             ))}
           </div>

@@ -77,6 +77,19 @@ describe("community discovery", () => {
       vi.unstubAllGlobals();
     }
   });
+  it("matches the previous row count when switching tabs", () => {
+    const skills = Array.from({ length: 12 }, (_, i) => skill("owner/repo", `skill-${i}`));
+    mocks.result = { isPending: true };
+    const { container } = render(<CommunitySkills onOpen={vi.fn()} />);
+    expect(container.querySelectorAll(".skeleton-card")).toHaveLength(9);
+    mocks.result = { data: { skills, fetchedAt: 123, stale: true }, isPending: false };
+    fireEvent.click(screen.getByRole("button", { name: "Latest" }));
+    expect(screen.getByText("skill-11")).toBeTruthy();
+    mocks.result = { isPending: true };
+    fireEvent.click(screen.getByRole("button", { name: "Hot" }));
+    expect(container.querySelectorAll(".skeleton-card")).toHaveLength(12);
+    expect(container.querySelectorAll(".skeleton-card svg")).toHaveLength(12);
+  });
   it("opens the exact source slug, auto-extends on scroll, and switches metrics", () => {
     const observer = { callback: null as IntersectionObserverCallback | null };
     class MockIntersectionObserver {
