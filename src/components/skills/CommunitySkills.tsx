@@ -166,7 +166,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
     setSkeletonRows(skills.length > 0 ? Math.ceil(Math.min(limit, skills.length) / columns) : 3);
     setKind(value);
     setLimit(12);
-    setEntranceStart(0);
+    setEntranceStart(limit);
   };
   const number = new Intl.NumberFormat(i18n.language, {
     notation: "compact",
@@ -247,7 +247,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
             {skills.slice(0, limit).map((skill, index) => (
               <li
                 key={`${skill.source}/${skill.skillId}`}
-                className="animate-catalog-card-in min-w-0"
+                className={cn("min-w-0", index >= entranceStart && "animate-catalog-card-in")}
                 style={{ animationDelay: `${Math.max(0, index - entranceStart) * 25}ms` }}
               >
                 <article className="h-full">

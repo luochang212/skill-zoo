@@ -90,6 +90,29 @@ describe("community discovery", () => {
     expect(container.querySelectorAll(".skeleton-card")).toHaveLength(12);
     expect(container.querySelectorAll(".skeleton-card svg")).toHaveLength(12);
   });
+  it("keeps the visible cards static when switching tabs", () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const skills = Array.from({ length: 24 }, (_, i) => skill("owner/repo", `skill-${i}`));
+    mocks.result = { data: { skills, fetchedAt: 123, stale: false }, isPending: false };
+    const { container } = render(<CommunitySkills onOpen={vi.fn()} />);
+    const cards = () => [...container.querySelectorAll('ul[role="list"] li')];
+    expect(cards()).toHaveLength(12);
+    expect(cards().every((li) => li.classList.contains("animate-catalog-card-in"))).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Latest" }));
+    expect(cards()).toHaveLength(12);
+    expect(cards().every((li) => !li.classList.contains("animate-catalog-card-in"))).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Hot" }));
+    expect(cards().every((li) => !li.classList.contains("animate-catalog-card-in"))).toBe(true);
+    vi.unstubAllGlobals();
+  });
   it("opens the exact source slug, auto-extends on scroll, and switches metrics", () => {
     const observer = { callback: null as IntersectionObserverCallback | null };
     class MockIntersectionObserver {
