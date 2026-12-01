@@ -70,7 +70,7 @@ export function RepoInfoPanel({ owner, name, collapsed, rotation, onToggle }: Re
       <AnimatePresence>
         {!collapsed && (
           <motion.div
-            className="motion-reduce:transform-none! shrink-0 w-[32%] min-w-[360px] flex flex-col rounded-t-[18px] bg-popover
+            className="motion-reduce:transform-none! shrink-0 w-[36%] min-w-[380px] max-w-[720px] flex flex-col rounded-t-[18px] bg-popover
                        border border-b-0 border-border/65 dark:border-white/10
                        shadow-[0_12px_32px_rgba(15,23,42,0.10)] dark:shadow-[0_22px_55px_rgba(0,0,0,0.45)]
                        ml-4"
