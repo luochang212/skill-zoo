@@ -2639,7 +2639,7 @@ mod tests {
     }
 
     #[test]
-    fn checked_update_skips_drifted_skills_unless_forced() {
+    fn checked_update_skips_modified_or_unverified_skills_unless_forced() {
         let tmp = tempfile::tempdir().unwrap();
         config::with_test_home(tmp.path(), || {
             let skill_dir = crate::config::get_agents_skills_dir().join("ssot-skill");
@@ -2689,8 +2689,14 @@ mod tests {
             lock.skills.get_mut("ssot-skill").unwrap().skill_folder_hash = Some(String::new());
             let (entries, errors, skipped) =
                 checked_update_entries_from_lock(&cache, &lock, &make_checked(None));
+            assert!(entries.is_empty());
+            assert!(errors.is_empty());
+            assert_eq!(skipped, vec!["ssot-skill".to_string()]);
+
+            let (entries, errors, skipped) =
+                checked_update_entries_from_lock(&cache, &lock, &make_checked(Some(true)));
             assert_eq!(entries.len(), 1);
-            assert!(!entries[0].force);
+            assert!(entries[0].force);
             assert!(errors.is_empty());
             assert!(skipped.is_empty());
         });

@@ -1,5 +1,5 @@
 use skill_zoo_lib::persistence::{ArchiveManifest, ExternalImports};
-use skill_zoo_lib::services::lock::SkillLock;
+use skill_zoo_lib::services::lock::{skill_folder_needs_update_confirmation, SkillLock};
 use std::fs;
 use std::path::PathBuf;
 
@@ -74,6 +74,23 @@ fn test_desktop_reads_current_protocol_fixtures() {
         import.source_path,
         "/Users/example/private-skills/skills/demo"
     );
+}
+
+#[test]
+fn test_legacy_lock_fixture_requires_confirmation_for_existing_folders() {
+    let lock: SkillLock = read_fixture_json("lock-v3-legacy-folder-hash.json");
+    let root = tempfile::tempdir().expect("tempdir");
+
+    for (name, expected_hash) in [("missing", None), ("empty", Some(""))] {
+        let entry = &lock.skills[name];
+        let dir = root.path().join(name);
+        assert_eq!(entry.skill_folder_hash.as_deref(), expected_hash);
+        assert!(!skill_folder_needs_update_confirmation(&dir, entry));
+
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("SKILL.md"), "# Locally edited").unwrap();
+        assert!(skill_folder_needs_update_confirmation(&dir, entry));
+    }
 }
 
 #[test]

@@ -87,17 +87,20 @@ describe("desktop local protocol fixtures", () => {
     expect(await fs.readFile(fixturePath("lock-v3-full.json"), "utf8")).toBe(fixtureBefore);
   });
 
-  it("tolerates a legacy empty skillFolderHash as an unknown baseline", async () => {
+  it("preserves missing and empty legacy skill folder baselines", async () => {
     const home = await makeTempHome();
     const paths = getPaths(home);
-    await copyFixture("lock-v3-full.json", paths.agentLockFile);
+    await copyFixture("lock-v3-legacy-folder-hash.json", paths.agentLockFile);
 
     const lock = await readLock(home);
-    lock.skills.demo!.skillFolderHash = "";
+    expect(lock.skills.missing).not.toHaveProperty("skillFolderHash");
+    expect(lock.skills.empty?.skillFolderHash).toBe("");
     await writeLock(home, lock);
 
-    const reread = await readLock(home);
-    expect(reread.skills.demo?.skillFolderHash).toBe("");
+    const persisted: unknown = JSON.parse(await fs.readFile(paths.agentLockFile, "utf8"));
+    expect(persisted).toHaveProperty("skills.missing");
+    expect(persisted).not.toHaveProperty("skills.missing.skillFolderHash");
+    expect(persisted).toHaveProperty("skills.empty.skillFolderHash", "");
   });
 
   it("applies defaults for minimal current fixtures", async () => {

@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "skills": {
+    "missing": {
+      "source": "owner/repo",
+      "sourceType": "github",
+      "commitSha": "abc123"
+    },
+    "empty": {
+      "source": "owner/repo",
+      "sourceType": "github",
+      "commitSha": "abc123",
+      "skillFolderHash": ""
+    }
+  },
+  "dismissed": {}
+}

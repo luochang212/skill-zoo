@@ -2711,7 +2711,9 @@ mod tests {
             let dest = config::get_agents_skills_dir().join("demo");
             std::fs::create_dir_all(&dest).unwrap();
             std::fs::write(dest.join("SKILL.md"), "# original").unwrap();
-            let update = test_known_update("demo", "owner/repo", "new");
+            let mut update = test_known_update("demo", "owner/repo", "new");
+            update.entry.skill_folder_hash =
+                Some(crate::services::lock::compute_skill_folder_hash(&dest).unwrap());
             SkillLock::update(|lock| {
                 lock.skills.insert("demo".into(), update.entry.clone());
                 Ok(())

@@ -200,15 +200,18 @@ pub fn compute_skill_folder_hash(dir: &Path) -> Result<String, AppError> {
 }
 
 pub fn skill_folder_needs_update_confirmation(dir: &Path, entry: &SkillLockEntry) -> bool {
-    let Some(baseline) = entry.content_baseline() else {
+    if matches!(
+        std::fs::symlink_metadata(dir),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound
+    ) {
         return false;
+    }
+    let Some(baseline) = entry.content_baseline() else {
+        return true;
     };
     match compute_skill_folder_hash(dir) {
         Ok(current) => current != baseline,
-        Err(_) => !matches!(
-            std::fs::symlink_metadata(dir),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound
-        ),
+        Err(_) => true,
     }
 }
 

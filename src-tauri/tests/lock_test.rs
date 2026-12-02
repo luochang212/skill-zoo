@@ -141,7 +141,7 @@ fn test_skill_folder_hash_ignores_os_metadata_files() {
 }
 
 #[test]
-fn test_skill_folder_needs_update_confirmation_requires_baseline_and_evidence() {
+fn test_skill_folder_needs_update_confirmation_requires_usable_baseline() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("demo");
     std::fs::create_dir_all(&root).expect("mkdir");
@@ -149,12 +149,17 @@ fn test_skill_folder_needs_update_confirmation_requires_baseline_and_evidence() 
 
     let mut entry = make_lock_entry("anthropics/skills");
     entry.skill_folder_hash = None;
-    assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
+    assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
     entry.skill_folder_hash = Some(String::new());
+    assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
+    entry.skill_folder_hash = Some("8293db63637957643abb559a59c1122ef387e21f".to_string());
+    assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
+
+    let baseline = skill_zoo_lib::services::lock::compute_skill_folder_hash(&root).unwrap();
+    entry.skill_folder_hash = Some(baseline);
     assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 
-    entry.skill_folder_hash =
-        Some("8293db63637957643abb559a59c1122ef387e21f61b60e8b0b3b2dfda73bae36".to_string());
+    std::fs::write(root.join("SKILL.md"), "# demo edited\n").expect("edit");
     assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 
     let baseline = skill_zoo_lib::services::lock::compute_skill_folder_hash(&root).unwrap();
@@ -164,6 +169,15 @@ fn test_skill_folder_needs_update_confirmation_requires_baseline_and_evidence() 
     assert!(skill_zoo_lib::services::lock::compute_skill_folder_hash(&root).is_err());
     assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 
+    entry.skill_folder_hash = None;
+    assert!(
+        !skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(
+            &tmp.path().join("gone"),
+            &entry
+        )
+    );
+    entry.skill_folder_hash =
+        Some("8293db63637957643abb559a59c1122ef387e21f61b60e8b0b3b2dfda73bae36".to_string());
     assert!(
         !skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(
             &tmp.path().join("gone"),

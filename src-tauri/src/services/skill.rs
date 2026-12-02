@@ -3165,11 +3165,14 @@ mod tests {
             std::slice::from_ref(&home),
         )
         .unwrap();
+        let backup = staged.moved_links[0].1.clone();
         SkillService::create_link_to_target(&home, &agent_dir.join("mine")).unwrap();
 
         let error = staged.rollback().unwrap_err().to_string();
 
         assert!(error.contains("destination now exists"), "{error}");
+        assert!(error.contains(&backup.parent().unwrap().display().to_string()));
+        assert!(symlink_target_matches(&backup, &home));
         assert!(symlink_target_matches(&agent_dir.join("mine"), &home));
     }
 
