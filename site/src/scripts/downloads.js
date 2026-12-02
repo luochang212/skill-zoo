@@ -14,7 +14,8 @@ export function initDownloads() {
   const PLATFORM_SPAN = document.getElementById("dl-platform");
 
   let cachedVersion = null;
-  let downloadURL = null;
+  let versionRequest = null;
+  let modalSession = 0;
 
   function detectOS() {
     const ua = navigator.userAgent || "";
@@ -140,8 +141,7 @@ export function initDownloads() {
       t.classList.toggle("active", t.dataset.os === os);
     });
     DL_FILENAME.textContent = getFilename(os, cachedVersion);
-    downloadURL = getDownloadUrl(os, cachedVersion);
-    DL_MANUAL.href = downloadURL;
+    DL_MANUAL.href = getDownloadUrl(os, cachedVersion);
     MODAL_STEPS.innerHTML = buildStepsHTML(os);
     MODAL_ALT.innerHTML = buildAltHTML(os);
   }
@@ -153,6 +153,7 @@ export function initDownloads() {
   }
 
   function closeModal() {
+    modalSession++;
     MODAL.setAttribute("hidden", "");
     document.body.style.overflow = "";
   }
@@ -171,25 +172,30 @@ export function initDownloads() {
     if (e.key === "Escape" && !MODAL.hasAttribute("hidden")) closeModal();
   });
 
-  (async () => {
-    const os = detectOS();
-    PLATFORM_SPAN.textContent =
-      os === "macos" ? "macOS" : os === "linux" ? "Linux" : "Windows";
-
-    const v = await fetchVersion();
-    if (v) cachedVersion = v;
-  })();
+  const os = detectOS();
+  PLATFORM_SPAN.textContent =
+    os === "macos" ? "macOS" : os === "linux" ? "Linux" : "Windows";
+  function loadVersion() {
+    versionRequest ??= fetchVersion().then(version => {
+      cachedVersion = version;
+      if (!version) versionRequest = null;
+      return version;
+    });
+    return versionRequest;
+  }
+  loadVersion();
 
   DL_BTN.addEventListener("click", async (e) => {
     e.preventDefault();
-    const os = detectOS();
-
-    if (!cachedVersion) cachedVersion = await fetchVersion();
-
-    downloadURL = getDownloadUrl(os, cachedVersion);
+    const session = ++modalSession;
     openModal(os);
+    const version = cachedVersion ?? await loadVersion();
+    if (session !== modalSession || !version) return;
+    const selectedOs = OS_TABS.querySelector(".active")?.dataset.os ?? os;
+    refreshModal(selectedOs);
 
-    if (downloadURL && cachedVersion) {
+    if (selectedOs === os) {
+      const downloadURL = getDownloadUrl(os, version);
       const a = document.createElement("a");
       a.href = downloadURL;
       a.download = "";

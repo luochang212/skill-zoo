@@ -145,6 +145,29 @@ for (const [os, ua, suffix] of [
   });
 }
 
+test('download fallback opens while the version request is pending', async ({ page }) => {
+  let respond!: () => void;
+  const pending = new Promise<void>(resolve => { respond = resolve; });
+  let requests = 0;
+  await page.route('**/version.json', async route => {
+    requests++;
+    await pending;
+    await route.fulfill({ json: { version: 'v1.2.3' } });
+  });
+  await page.route(releases + '/download/**', route => route.abort());
+  await page.goto(base + 'zh/');
+  try {
+    await page.locator('#dl-btn').click();
+    await expect(page.locator('#install-modal')).toBeVisible({ timeout: 1000 });
+    await expect(page.locator('#dl-manual')).toHaveAttribute('href', releases);
+    await page.locator('[data-os="windows"]').click();
+  } finally {
+    respond();
+  }
+  await expect(page.locator('#dl-manual')).toHaveAttribute('href', releases + '/download/v1.2.3/Skill-Zoo-v1.2.3-Windows.exe');
+  expect(requests).toBe(1);
+});
+
 for (const failure of ['network', 'empty', 'invalid-json']) {
   test(`unknown version (${failure}) keeps manual release fallback`, async ({ page }) => {
     await page.route('**/version.json', route => failure === 'network' ? route.abort() : route.fulfill({
