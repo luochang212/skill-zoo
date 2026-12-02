@@ -213,6 +213,7 @@ async function archiveOne(home: string | undefined, skill: InstalledSkill): Prom
   const lockEntryRaw = lockKey ? lock.skills[lockKey] : null;
   const lockEntry = lockEntryRaw ? structuredClone(lockEntryRaw) : null;
   const removedAgents: string[] = [];
+  let moved = false;
 
   try {
     await planArchive(home, skill);
@@ -235,6 +236,7 @@ async function archiveOne(home: string | undefined, skill: InstalledSkill): Prom
     }
 
     await movePath(homePath, archiveDir);
+    moved = true;
 
     if (lockKey) {
       delete lock.skills[lockKey];
@@ -246,8 +248,8 @@ async function archiveOne(home: string | undefined, skill: InstalledSkill): Prom
     await writeMetadata(home, metadata);
     await rebuildCache(home);
   } catch (error) {
-    await rollbackArchive(home, skill, homePath, archiveDir, removedAgents, snapshots);
-    throw error;
+    const recovery = await rollbackArchive(home, skill, homePath, archiveDir, moved, removedAgents, snapshots);
+    throw archiveRecoveryError(error, recovery, homePath, archiveDir);
   }
 }
 
@@ -332,11 +334,13 @@ async function restoreOne(home: string | undefined, archiveId: string): Promise<
     snapshotFile(paths.skillsCacheFile),
   ]);
   const restoredAgents: string[] = [];
+  let moved = false;
 
   try {
     await planRestore(home, archiveId);
     await ensureDir(path.dirname(restorePath));
     await movePath(archiveDir, restorePath);
+    moved = true;
 
     const scanned = await scanCacheEntries(home);
     const expectedId =
@@ -395,8 +399,8 @@ async function restoreOne(home: string | undefined, archiveId: string): Promise<
     await writeArchiveManifest(home, manifest);
     await rebuildCache(home);
   } catch (error) {
-    await rollbackRestore(home, archived, archiveDir, restorePath, restoredAgents, snapshots);
-    throw error;
+    const recovery = await rollbackRestore(home, archived, archiveDir, restorePath, moved, restoredAgents, snapshots);
+    throw archiveRecoveryError(error, recovery, restorePath, archiveDir);
   }
 }
 
@@ -455,21 +459,24 @@ async function rollbackArchive(
   skill: InstalledSkill,
   homePath: string,
   archiveDir: string,
+  moved: boolean,
   removedAgents: string[],
   snapshots: Awaited<ReturnType<typeof snapshotFile>>[],
-): Promise<void> {
-  if ((await pathExists(archiveDir)) && !(await pathExists(homePath))) {
-    await movePath(archiveDir, homePath).catch(() => undefined);
+): Promise<string[]> {
+  const failures: string[] = [];
+  if (moved) {
+    await restoreMovedSkill(archiveDir, homePath).catch(error => failures.push(`${archiveDir}: ${messageFromError(error)}`));
   }
 
   for (const agent of removedAgents) {
     const agentDir = getAgentSkillsDir(home, agent);
     if (agentDir) {
-      await createAgentLink(path.join(agentDir, agentLinkName(skill.directory)), homePath).catch(() => undefined);
+      const linkPath = path.join(agentDir, agentLinkName(skill.directory));
+      await createAgentLink(linkPath, homePath).catch(error => failures.push(`${linkPath}: ${messageFromError(error)}`));
     }
   }
 
-  await Promise.all(snapshots.map((snapshot) => restoreSnapshot(snapshot).catch(() => undefined)));
+  return failures.concat(await restoreArchiveSnapshots(snapshots));
 }
 
 async function rollbackRestore(
@@ -477,21 +484,52 @@ async function rollbackRestore(
   archived: ArchivedSkill,
   archiveDir: string,
   restorePath: string,
+  moved: boolean,
   restoredAgents: string[],
   snapshots: Awaited<ReturnType<typeof snapshotFile>>[],
-): Promise<void> {
+): Promise<string[]> {
+  const failures: string[] = [];
   for (const agent of restoredAgents) {
     const agentDir = getAgentSkillsDir(home, agent);
     if (agentDir) {
-      await removeAgentLink(path.join(agentDir, agentLinkName(archived.directory))).catch(() => undefined);
+      const linkPath = path.join(agentDir, agentLinkName(archived.directory));
+      await removeAgentLink(linkPath).catch(error => failures.push(`${linkPath}: ${messageFromError(error)}`));
     }
   }
 
-  if ((await pathExists(restorePath)) && !(await pathExists(archiveDir))) {
-    await movePath(restorePath, archiveDir).catch(() => undefined);
+  if (moved) {
+    await restoreMovedSkill(restorePath, archiveDir).catch(error => failures.push(`${restorePath}: ${messageFromError(error)}`));
   }
 
-  await Promise.all(snapshots.map((snapshot) => restoreSnapshot(snapshot).catch(() => undefined)));
+  return failures.concat(await restoreArchiveSnapshots(snapshots));
+}
+
+async function restoreMovedSkill(from: string, to: string): Promise<void> {
+  if (await pathExists(to)) throw new CliError(`Recovery destination already exists: ${to}`);
+  await movePath(from, to);
+}
+
+async function restoreArchiveSnapshots(
+  snapshots: Awaited<ReturnType<typeof snapshotFile>>[],
+): Promise<string[]> {
+  const results = await Promise.allSettled(snapshots.map(restoreSnapshot));
+  return results.flatMap((result, index) =>
+    result.status === "rejected"
+      ? [`${snapshots[index]!.path}: ${messageFromError(result.reason)}`]
+      : [],
+  );
+}
+
+function archiveRecoveryError(
+  error: unknown,
+  failures: string[],
+  homePath: string,
+  archiveDir: string,
+): unknown {
+  if (!failures.length) return error;
+  return new CliError(
+    `${messageFromError(error)}. Recovery incomplete: ${failures.join("; ")}. Check the skill at ${homePath} or ${archiveDir}.`,
+  );
 }
 
 function validateSimpleId(value: string, label: string): void {

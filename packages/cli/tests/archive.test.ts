@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { archiveSkillRefs, makeArchiveId, restoreArchiveIds } from "../src/protocol/archive.js";
 import { getPaths } from "../src/protocol/paths.js";
 import { rebuildCache } from "../src/protocol/scan.js";
@@ -30,6 +30,38 @@ const restoreGuardCases: Array<{ name: string; guard: string }> = JSON.parse(
 );
 
 describe("archive and restore", () => {
+  it.each(["archive", "restore"])("reports incomplete %s rollback and where to recover", async (action) => {
+    const home = await makeTempHome();
+    const paths = getPaths(home);
+    const source = path.join(paths.agentsSkillsDir, "demo");
+    const id = "ssot:demo";
+    const archiveId = makeArchiveId(id, "demo");
+    const archive = path.join(paths.archiveSkillsDir, archiveId);
+    await writeSkill(source, "name: demo\ndescription: Demo");
+    await rebuildCache(home);
+    if (action === "restore") {
+      expect((await archiveSkillRefs(home, [id])).archived).toEqual([id]);
+    }
+
+    const rename = fs.rename.bind(fs);
+    const failure = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (to === paths.skillsCacheFile) throw new Error("Cache unavailable");
+      await rename(from, to);
+    });
+    try {
+      const result = action === "archive"
+        ? await archiveSkillRefs(home, [id])
+        : await restoreArchiveIds(home, [archiveId]);
+      expect(result.failed[0]?.error).toContain("Recovery incomplete");
+      expect(result.failed[0]?.error).toContain(paths.skillsCacheFile);
+      const preserved = action === "archive" ? source : archive;
+      expect(result.failed[0]?.error).toContain(preserved);
+      expect(await pathExists(path.join(preserved, "SKILL.md"))).toBe(true);
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
   it("rejects unsupported archive ownership without touching either source", async () => {
     const cases: Array<{ name: string; origin: string; missingHome: boolean }> = JSON.parse(
       await fs.readFile(
