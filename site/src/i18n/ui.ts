@@ -120,12 +120,12 @@ export const messages = {
     "en": "Cache is rebuilt from filesystem, not the other way around. Drag in a folder to discover, rm to remove. The notify crate watches for changes, rebuilds cache after 1.5s debounce, and pushes events to the frontend."
   },
   "d2-title": {
-    "zh": "SSOT + 符号链接架构",
-    "en": "SSOT + Symlink Architecture"
+    "zh": "集中存放，共享文件",
+    "en": "Shared Skill Files"
   },
   "d2-desc": {
-    "zh": "从 GitHub 安装的技能集中存放在 ~/.agents/skills/。已有的本地技能留在原目录。为其他编程工具启用技能时，Skill Zoo 用符号链接让各工具使用同一份文件。",
-    "en": "Skills installed from GitHub live in ~/.agents/skills/. Existing local skills stay in their original folders. Skill Zoo uses symlinks so enabled coding agents share the same files."
+    "zh": "从 GitHub 安装的技能集中存放在 ~/.agents/skills/。已有的本地技能留在原目录。为其他编程工具启用技能时，Skill Zoo 创建目录链接，让各工具使用同一份文件。",
+    "en": "Skills installed from GitHub live in ~/.agents/skills/. Existing local skills stay in their original folders. Skill Zoo creates directory links so enabled coding agents share the same files."
   },
   "d3-title": {
     "zh": "Tauri IPC 是唯一桥梁",
