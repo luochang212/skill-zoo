@@ -330,11 +330,11 @@ jobs:
               fi
               ;;
             *linux*)
-              APPIMAGE=$(find "$BUNDLE" -name "*.AppImage" | head -1)
+              APPIMAGE=$(find "$BUNDLE/appimage" -maxdepth 1 -type f -name "*.AppImage" | head -1)
               if [ -n "$APPIMAGE" ] && [ -f "$APPIMAGE" ]; then
                 mv "$APPIMAGE" "$BUNDLE/Skill-Zoo-${VERSION}-Linux-${{ matrix.linux_arch }}.AppImage"
               fi
-              DEB=$(find "$BUNDLE" -name "*.deb" | head -1)
+              DEB=$(find "$BUNDLE/deb" -maxdepth 1 -type f -name "*.deb" | head -1)
               if [ -n "$DEB" ] && [ -f "$DEB" ]; then
                 mv "$DEB" "$BUNDLE/Skill-Zoo-${VERSION}-Linux-${{ matrix.linux_arch }}.deb"
               fi
@@ -366,7 +366,7 @@ jobs:
               fi
               ;;
             *linux*)
-              APPIMAGE_SIG=$(find "$BUNDLE" -name "*.AppImage.sig" 2>/dev/null | head -1)
+              APPIMAGE_SIG=$(find "$BUNDLE/appimage" -maxdepth 1 -type f -name "*.AppImage.sig" 2>/dev/null | head -1)
               if [ -n "$APPIMAGE_SIG" ] && [ -f "$APPIMAGE_SIG" ]; then
                 mv "$APPIMAGE_SIG" "$BUNDLE/Skill-Zoo-${VERSION}-Linux-${{ matrix.linux_arch }}.AppImage.sig"
               fi
