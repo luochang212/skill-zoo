@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.6] — 2026-12-03
+
+### Changed
+- Skill configuration now queries directory link status on demand for the selected skill only when the Configure dialog is open, and the installed skills list reuses toolbar filtering and a shared `Intl.Collator` for sorting.
+
+### Fixed
+- The main desktop window now stays hidden until the initial theme is applied, preventing a flash of the wrong appearance on startup.
+
 ## [1.3.5] — 2026-12-02
 
 ### Fixed
