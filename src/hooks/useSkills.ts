@@ -77,10 +77,11 @@ export function useSkillsWatcher() {
   }, [qc]);
 }
 
-export function useSymlinkStatus() {
+export function useSymlinkStatus(skillId: string, enabled: boolean) {
   return useQuery({
-    queryKey: ["skills", "symlinks"],
-    queryFn: () => skillsApi.getSymlinkStatus(),
+    queryKey: ["skills", "symlinks", skillId],
+    queryFn: () => skillsApi.getSymlinkStatus(skillId),
+    enabled,
     staleTime: 30 * 1000,
   });
 }

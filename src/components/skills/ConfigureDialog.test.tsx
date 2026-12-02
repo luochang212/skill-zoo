@@ -1,6 +1,6 @@
 import "@/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +15,11 @@ function renderWithQueryClient(ui: ReactElement) {
     },
   });
 
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
 }
 
 describe("ConfigureDialog", () => {
@@ -36,6 +40,8 @@ describe("ConfigureDialog", () => {
           return Promise.resolve({ codex: true, opencode: true });
         case "get_settings":
           return Promise.resolve({ agent_order: JSON.stringify(["codex", "opencode"]) });
+        case "toggle_symlink":
+          return Promise.resolve();
         case "get_symlink_status":
           return Promise.resolve([
             {
@@ -62,15 +68,15 @@ describe("ConfigureDialog", () => {
       }
     });
 
-    renderWithQueryClient(
-      <ConfigureDialog
-        open
-        onOpenChange={() => {}}
-        skillId="agent:codex:imagegen"
-        skillName="imagegen"
-        homeAgent="codex"
-      />,
-    );
+    const props = {
+      onOpenChange: () => {},
+      skillId: "agent:codex:imagegen",
+      skillName: "imagegen",
+      homeAgent: "codex",
+    };
+    const { rerender } = renderWithQueryClient(<ConfigureDialog {...props} open={false} />);
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === "get_symlink_status")).toBe(false);
+    rerender(<ConfigureDialog {...props} open />);
 
     const codexSwitch = await screen.findByRole("switch", { name: "Toggle Codex" });
     const opencodeSwitch = await screen.findByRole("switch", { name: "Toggle OpenCode" });
@@ -79,5 +85,16 @@ describe("ConfigureDialog", () => {
     expect(codexSwitch).toBeDisabled();
     expect(opencodeSwitch).not.toBeChecked();
     expect(opencodeSwitch).toBeEnabled();
+    expect(invoke).toHaveBeenCalledWith("get_symlink_status", { skillId: "agent:codex:imagegen" });
+    vi.mocked(invoke).mockClear();
+    fireEvent.click(opencodeSwitch);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("get_symlink_status", {
+        skillId: "agent:codex:imagegen",
+      }),
+    );
+    expect(
+      vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "get_symlink_status"),
+    ).toHaveLength(1);
   });
 });

@@ -1596,10 +1596,15 @@ pub fn list_skill_files(
 }
 
 #[tauri::command]
-pub fn get_symlink_status(state: State<'_, AppState>) -> Result<Vec<SymlinkStatus>, CommandError> {
+pub fn get_symlink_status(
+    state: State<'_, AppState>,
+    skill_id: String,
+) -> Result<Vec<SymlinkStatus>, CommandError> {
     let cache = state.read_cache()?;
     let settings = state.lock_settings()?;
-    Ok(SkillService::get_symlink_status(&cache, &settings))
+    Ok(SkillService::get_symlink_status(
+        &cache, &settings, &skill_id,
+    ))
 }
 
 #[tauri::command]

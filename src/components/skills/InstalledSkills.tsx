@@ -70,13 +70,23 @@ type SortField = "name" | "repo" | "updatedAt";
 type SortDirection = "asc" | "desc";
 type BatchAction = "archive" | "remove" | "restore" | "unlink";
 
+const skillCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
 const EMPTY_SKILLS: InstalledSkill[] = [];
 const EMPTY_ARCHIVED_SKILLS: ArchivedSkill[] = [];
 
-function matchesToolbarFilters(skill: InstalledSkill, search: string, agentFilter: string) {
-  if (search && !skill.name.toLowerCase().includes(search.toLowerCase())) return false;
-  if (agentFilter !== "all" && !skill.apps[agentFilter]) return false;
-  return true;
+function filterByToolbar<T extends InstalledSkill>(
+  skills: T[],
+  search: string,
+  agentFilter: string,
+) {
+  if (!search && agentFilter === "all") return skills;
+  const query = search.toLowerCase();
+  return skills.filter(
+    (skill) =>
+      (!query || skill.name.toLowerCase().includes(query)) &&
+      (agentFilter === "all" || skill.apps[agentFilter]),
+  );
 }
 
 function isInVisibleLocalScope(
@@ -451,17 +461,17 @@ export const InstalledSkills = memo(function InstalledSkills({
   const { duplicateGroups, nameMismatches, issuesMap, consistencyCount } =
     useConsistencyCheck(consistencySkills);
 
-  const sidebarCountSkills = useMemo(
-    () => visibleSkills.filter((s) => matchesToolbarFilters(s, search, agentFilter)),
+  const matchingSkills = useMemo(
+    () => filterByToolbar(visibleSkills, search, agentFilter),
     [agentFilter, search, visibleSkills],
   );
-  const sidebarPluginCount = useMemo(
-    () => pluginSkills.filter((s) => matchesToolbarFilters(s, search, agentFilter)),
+  const matchingPlugins = useMemo(
+    () => filterByToolbar(pluginSkills, search, agentFilter),
     [agentFilter, pluginSkills, search],
   );
 
-  const sidebarArchivedCount = useMemo(
-    () => visibleArchivedSkills.filter((s) => matchesToolbarFilters(s, search, agentFilter)).length,
+  const matchingArchives = useMemo(
+    () => filterByToolbar(visibleArchivedSkills, search, agentFilter),
     [agentFilter, search, visibleArchivedSkills],
   );
 
@@ -481,41 +491,36 @@ export const InstalledSkills = memo(function InstalledSkills({
     return result;
   }, [issuesMap, showConflict, showDuplicate, showMismatch]);
 
-  const categoryFiltered = useMemo(
+  const filtered = useMemo(
     () =>
       isArchiveView
-        ? visibleArchivedSkills
+        ? matchingArchives
         : category.type === "plugin"
-          ? pluginSkills
-          : visibleSkills.filter((s) => {
-              switch (category.type) {
-                case "starred":
-                  return s.starred;
-                case "import":
-                  return s.origin === "external";
-                case "mine":
-                  return s.isMine;
-                case "repo":
-                  return (
-                    s.repoOwner?.toLowerCase() === category.owner.toLowerCase() &&
-                    s.repoName?.toLowerCase() === category.name.toLowerCase()
-                  );
-                case "unassigned":
-                  return !(s.repoOwner && s.repoName);
-                case "consistency":
-                  return true;
-                case "all":
-                default:
-                  return true;
-              }
-            }),
-    [category, isArchiveView, pluginSkills, visibleArchivedSkills, visibleSkills],
+          ? matchingPlugins
+          : category.type === "all" || category.type === "consistency"
+            ? matchingSkills
+            : matchingSkills.filter((s) => {
+                switch (category.type) {
+                  case "starred":
+                    return s.starred;
+                  case "import":
+                    return s.origin === "external";
+                  case "mine":
+                    return s.isMine;
+                  case "repo":
+                    return (
+                      s.repoOwner?.toLowerCase() === category.owner.toLowerCase() &&
+                      s.repoName?.toLowerCase() === category.name.toLowerCase()
+                    );
+                  case "unassigned":
+                    return !(s.repoOwner && s.repoName);
+                  default:
+                    return true;
+                }
+              }),
+    [category, isArchiveView, matchingPlugins, matchingArchives, matchingSkills],
   );
 
-  const filtered = useMemo(
-    () => categoryFiltered.filter((s) => matchesToolbarFilters(s, search, agentFilter)),
-    [agentFilter, categoryFiltered, search],
-  );
   const sorted = useMemo(
     () =>
       filtered.toSorted((a, b) => {
@@ -523,7 +528,7 @@ export const InstalledSkills = memo(function InstalledSkills({
 
         switch (sortField) {
           case "name":
-            return dir * a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+            return dir * skillCollator.compare(a.name, b.name);
 
           case "repo": {
             const aRepo = a.repoOwner && a.repoName ? `${a.repoOwner}/${a.repoName}` : "";
@@ -531,7 +536,7 @@ export const InstalledSkills = memo(function InstalledSkills({
             if (!aRepo && bRepo) return 1;
             if (aRepo && !bRepo) return -1;
             if (!aRepo && !bRepo) return 0;
-            return dir * aRepo.localeCompare(bRepo, undefined, { sensitivity: "base" });
+            return dir * skillCollator.compare(aRepo, bRepo);
           }
 
           case "updatedAt": {
@@ -773,10 +778,10 @@ export const InstalledSkills = memo(function InstalledSkills({
       <SkillSidebar
         skills={visibleSkills}
         plugins={pluginSkills}
-        countPlugins={sidebarPluginCount}
-        countSkills={sidebarCountSkills}
+        countPlugins={matchingPlugins}
+        countSkills={matchingSkills}
         archivedCount={visibleArchivedSkills.length}
-        countArchivedCount={sidebarArchivedCount}
+        countArchivedCount={matchingArchives.length}
         consistencyCount={consistencyCount}
         category={category}
         onSelectCategory={onSelectCategory}

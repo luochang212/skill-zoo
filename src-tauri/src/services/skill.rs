@@ -2090,47 +2090,52 @@ impl SkillService {
         }
     }
 
-    pub fn get_symlink_status(cache: &SkillCache, settings: &Settings) -> Vec<SymlinkStatus> {
+    pub fn get_symlink_status(
+        cache: &SkillCache,
+        settings: &Settings,
+        skill_id: &str,
+    ) -> Vec<SymlinkStatus> {
+        let Some(skill) = cache.find_by_id(skill_id) else {
+            return Vec::new();
+        };
+        if skill.origin == "plugin" {
+            return Vec::new();
+        }
         let agents_dir = config::get_agents_skills_dir();
         let visible_agents = Self::get_visible_agents(settings);
         let mut statuses = Vec::new();
 
-        for skill in cache.skills() {
-            if skill.origin == "plugin" {
+        let target_path = if let Some(ref hp) = skill.home_path {
+            std::path::PathBuf::from(hp)
+        } else {
+            agents_dir.join(&skill.directory)
+        };
+        let target_path = std::fs::canonicalize(&target_path).unwrap_or(target_path);
+        for agent in config::agents().iter() {
+            if !visible_agents
+                .get(&agent.id)
+                .copied()
+                .unwrap_or_else(|| config::default_visibility(&agent.id))
+            {
                 continue;
             }
-            let target_path = if let Some(ref hp) = skill.home_path {
-                std::path::PathBuf::from(hp)
-            } else {
-                agents_dir.join(&skill.directory)
-            };
-            let target_path = std::fs::canonicalize(&target_path).unwrap_or(target_path);
-            for agent in config::agents().iter() {
-                if !visible_agents
-                    .get(&agent.id)
-                    .copied()
-                    .unwrap_or_else(|| config::default_visibility(&agent.id))
-                {
-                    continue;
-                }
-                if let Some(agent_dir) = config::agent_skills_dir(agent) {
-                    let symlink_path = agent_dir.join(Self::agent_link_name(&skill.directory));
-                    let exists = symlink_path.exists();
-                    let is_valid = if exists {
-                        symlink_target_matches(&symlink_path, &target_path)
-                    } else {
-                        false
-                    };
-                    statuses.push(SymlinkStatus {
-                        skill_id: skill.id.clone(),
-                        skill_name: skill.name.clone(),
-                        agent: agent.id.to_string(),
-                        symlink_path: symlink_path.display().to_string(),
-                        target_path: target_path.display().to_string(),
-                        exists,
-                        is_valid,
-                    });
-                }
+            if let Some(agent_dir) = config::agent_skills_dir(agent) {
+                let symlink_path = agent_dir.join(Self::agent_link_name(&skill.directory));
+                let exists = symlink_path.exists();
+                let is_valid = if exists {
+                    symlink_target_matches(&symlink_path, &target_path)
+                } else {
+                    false
+                };
+                statuses.push(SymlinkStatus {
+                    skill_id: skill.id.clone(),
+                    skill_name: skill.name.clone(),
+                    agent: agent.id.to_string(),
+                    symlink_path: symlink_path.display().to_string(),
+                    target_path: target_path.display().to_string(),
+                    exists,
+                    is_valid,
+                });
             }
         }
         statuses
@@ -3899,6 +3904,24 @@ mod tests {
     }
 
     #[test]
+    fn symlink_status_only_checks_the_requested_skill() {
+        let tmp = tempfile::tempdir().unwrap();
+        crate::config::with_test_home(tmp.path(), || {
+            let cache = SkillCache::from_entries(vec![
+                test_cache_entry("one", "one", "o", "r"),
+                test_cache_entry("two", "two", "o", "r"),
+            ]);
+            let settings = crate::persistence::Settings {
+                values: Default::default(),
+            };
+            let rows = SkillService::get_symlink_status(&cache, &settings, "two");
+            assert!(!rows.is_empty());
+            assert!(rows.iter().all(|row| row.skill_id == "two"));
+            assert!(SkillService::get_symlink_status(&cache, &settings, "missing").is_empty());
+        });
+    }
+
+    #[test]
     fn plugin_skills_stay_outside_conflict_scope_and_refuse_writes() {
         let tmp = tempfile::tempdir().unwrap();
         crate::config::with_test_home(tmp.path(), || {
@@ -3959,6 +3982,7 @@ mod tests {
                 &crate::persistence::Settings {
                     values: Default::default(),
                 },
+                "plugin:claude-code:plugins/x",
             );
             assert!(statuses.is_empty());
         });

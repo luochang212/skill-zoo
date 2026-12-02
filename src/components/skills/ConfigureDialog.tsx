@@ -30,15 +30,13 @@ export function ConfigureDialog({
   homeAgent,
 }: ConfigureDialogProps) {
   const { t } = useTranslation();
-  const { data: symlinks, isLoading, isError, refetch } = useSymlinkStatus();
+  const { data: symlinks, isLoading, isError, refetch } = useSymlinkStatus(skillId, open);
   const toggleSymlink = useToggleSymlink();
   const visibleAgentOrder = useVisibleAgentOrder();
   const { data: agentConfigs } = useAgentConfigs();
 
-  const skillSymlinks = symlinks?.filter((s) => s.skillId === skillId) ?? [];
-
   const symlinkMap = new Map<string, SymlinkStatus>();
-  for (const link of skillSymlinks) {
+  for (const link of symlinks ?? []) {
     symlinkMap.set(link.agent, link);
   }
 

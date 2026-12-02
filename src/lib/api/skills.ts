@@ -82,7 +82,7 @@ export const skillsApi = {
   writeSkillText: (skillId: string, relativePath: string, content: string) =>
     invoke<void>("write_skill_text", { skillId, relativePath, content }),
 
-  getSymlinkStatus: () => invoke<SymlinkStatus[]>("get_symlink_status"),
+  getSymlinkStatus: (skillId: string) => invoke<SymlinkStatus[]>("get_symlink_status", { skillId }),
 
   toggleSymlink: (skillId: string, agent: string, enabled: boolean) =>
     invoke<void>("toggle_symlink", { skillId, agent, enabled }),
