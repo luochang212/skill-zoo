@@ -199,13 +199,16 @@ pub fn compute_skill_folder_hash(dir: &Path) -> Result<String, AppError> {
     Ok(digest.iter().map(|b| format!("{:02x}", b)).collect())
 }
 
-pub fn skill_folder_drifted(dir: &Path, entry: &SkillLockEntry) -> bool {
+pub fn skill_folder_needs_update_confirmation(dir: &Path, entry: &SkillLockEntry) -> bool {
     let Some(baseline) = entry.content_baseline() else {
         return false;
     };
     match compute_skill_folder_hash(dir) {
         Ok(current) => current != baseline,
-        Err(_) => false,
+        Err(_) => !matches!(
+            std::fs::symlink_metadata(dir),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound
+        ),
     }
 }
 

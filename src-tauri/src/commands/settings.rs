@@ -1292,7 +1292,7 @@ fn skill_update_status(
         latest_sha: checked.latest_sha,
         content_digest: checked.latest_digest,
         repo: checked.repo,
-        locally_modified: crate::services::lock::skill_folder_drifted(
+        locally_modified: crate::services::lock::skill_folder_needs_update_confirmation(
             &crate::config::get_agents_skills_dir().join(skill_name),
             entry,
         ),

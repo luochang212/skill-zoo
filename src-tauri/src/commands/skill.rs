@@ -881,7 +881,7 @@ pub async fn get_installed_skills<R: tauri::Runtime>(
 fn locally_modified_error(skill_name: &str) -> CommandError {
     CommandError {
         code: "skillLocallyModified",
-        message: format!("{skill_name} was modified locally. Updating replaces your edits."),
+        message: format!("{skill_name} has local changes or could not be verified. Updating replaces local files."),
         repo: None,
         authenticated: None,
         retry_at: None,
@@ -969,7 +969,7 @@ pub async fn update_skill(
 
     if force != Some(true) {
         let ssot_dir = crate::config::get_agents_skills_dir();
-        if crate::services::lock::skill_folder_drifted(
+        if crate::services::lock::skill_folder_needs_update_confirmation(
             &ssot_dir.join(&skill.directory),
             &known_update.entry,
         ) {
@@ -1242,7 +1242,7 @@ fn checked_update_entries_from_lock(
             continue;
         }
         if checked.force != Some(true)
-            && crate::services::lock::skill_folder_drifted(
+            && crate::services::lock::skill_folder_needs_update_confirmation(
                 &ssot_dir.join(&checked.skill_name),
                 &entry,
             )

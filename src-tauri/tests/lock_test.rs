@@ -117,9 +117,7 @@ fn test_skill_folder_hash_skips_symlinks_without_following() {
 
     let mut entry = make_lock_entry("anthropics/skills");
     entry.skill_folder_hash = Some(hash);
-    assert!(!skill_zoo_lib::services::lock::skill_folder_drifted(
-        &root, &entry
-    ));
+    assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 }
 
 #[test]
@@ -139,13 +137,11 @@ fn test_skill_folder_hash_ignores_os_metadata_files() {
     assert_eq!(baseline, after_metadata);
     let mut entry = make_lock_entry("anthropics/skills");
     entry.skill_folder_hash = Some(baseline);
-    assert!(!skill_zoo_lib::services::lock::skill_folder_drifted(
-        &root, &entry
-    ));
+    assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 }
 
 #[test]
-fn test_skill_folder_drifted_requires_baseline_and_evidence() {
+fn test_skill_folder_needs_update_confirmation_requires_baseline_and_evidence() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("demo");
     std::fs::create_dir_all(&root).expect("mkdir");
@@ -153,22 +149,25 @@ fn test_skill_folder_drifted_requires_baseline_and_evidence() {
 
     let mut entry = make_lock_entry("anthropics/skills");
     entry.skill_folder_hash = None;
-    assert!(!skill_zoo_lib::services::lock::skill_folder_drifted(
-        &root, &entry
-    ));
+    assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
     entry.skill_folder_hash = Some(String::new());
-    assert!(!skill_zoo_lib::services::lock::skill_folder_drifted(
-        &root, &entry
-    ));
+    assert!(!skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 
     entry.skill_folder_hash =
         Some("8293db63637957643abb559a59c1122ef387e21f61b60e8b0b3b2dfda73bae36".to_string());
-    assert!(skill_zoo_lib::services::lock::skill_folder_drifted(
-        &root, &entry
-    ));
+    assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
 
-    assert!(!skill_zoo_lib::services::lock::skill_folder_drifted(
-        &tmp.path().join("gone"),
-        &entry
-    ));
+    let baseline = skill_zoo_lib::services::lock::compute_skill_folder_hash(&root).unwrap();
+    entry.skill_folder_hash = Some(baseline);
+    let nested = (0..21).fold(root.clone(), |dir, _| dir.join("nested"));
+    std::fs::create_dir_all(nested).unwrap();
+    assert!(skill_zoo_lib::services::lock::compute_skill_folder_hash(&root).is_err());
+    assert!(skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(&root, &entry));
+
+    assert!(
+        !skill_zoo_lib::services::lock::skill_folder_needs_update_confirmation(
+            &tmp.path().join("gone"),
+            &entry
+        )
+    );
 }

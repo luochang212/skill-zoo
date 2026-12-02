@@ -339,7 +339,10 @@ impl CliService {
         let ssot_dir = config::get_agents_skills_dir();
         let mut skipped_drifted = Vec::new();
         to_update.retain(|(name, entry)| {
-            if crate::services::lock::skill_folder_drifted(&ssot_dir.join(name), entry) {
+            if crate::services::lock::skill_folder_needs_update_confirmation(
+                &ssot_dir.join(name),
+                entry,
+            ) {
                 skipped_drifted.push(name.clone());
                 false
             } else {
@@ -1190,7 +1193,9 @@ impl CliService {
 
         Self::copy_dir_contents(skill_path, &tmp_path)?;
         let fresh_hash = crate::services::lock::compute_skill_folder_hash(&tmp_path)?;
-        if !skill.force && crate::services::lock::skill_folder_drifted(&dest, &skill.entry) {
+        if !skill.force
+            && crate::services::lock::skill_folder_needs_update_confirmation(&dest, &skill.entry)
+        {
             return Ok(ReinstallOutcome::SkippedDrifted);
         }
         Self::replace_skill_dir_with_rollback(&dest, &tmp_path, || {
@@ -1633,14 +1638,14 @@ mod tests {
                 .content_baseline()
                 .expect("baseline written on install");
 
-            assert!(!crate::services::lock::skill_folder_drifted(
-                &skill_dir, &entry
-            ));
+            assert!(
+                !crate::services::lock::skill_folder_needs_update_confirmation(&skill_dir, &entry)
+            );
 
             std::fs::write(skill_dir.join("SKILL.md"), "# demo edited\n").unwrap();
-            assert!(crate::services::lock::skill_folder_drifted(
-                &skill_dir, &entry
-            ));
+            assert!(
+                crate::services::lock::skill_folder_needs_update_confirmation(&skill_dir, &entry)
+            );
             assert_ne!(
                 crate::services::lock::compute_skill_folder_hash(&skill_dir).unwrap(),
                 baseline
@@ -2756,10 +2761,12 @@ mod tests {
                 Ok(())
             })
             .unwrap();
-            assert!(!crate::services::lock::skill_folder_drifted(
-                &dest,
-                &update.entry
-            ));
+            assert!(
+                !crate::services::lock::skill_folder_needs_update_confirmation(
+                    &dest,
+                    &update.entry
+                )
+            );
 
             let repo = home.path().join("downloaded");
             let source = repo.join("skills/demo");
@@ -2807,7 +2814,7 @@ mod tests {
             );
             let saved = &SkillLock::read().unwrap().skills["demo"];
             assert_eq!(saved.commit_sha.as_deref(), Some("new"));
-            assert!(!crate::services::lock::skill_folder_drifted(&dest, saved));
+            assert!(!crate::services::lock::skill_folder_needs_update_confirmation(&dest, saved));
         });
     }
 
