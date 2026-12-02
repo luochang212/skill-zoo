@@ -385,44 +385,25 @@ fn dispose_home(home: &std::path::Path) -> Result<(), AppError> {
     Ok(())
 }
 
-pub fn dispose_skill_homes(
-    homes: &[(String, std::path::PathBuf)],
-) -> (Vec<String>, Vec<(String, String)>) {
-    #[cfg(feature = "test-helpers")]
-    {
-        let mut disposed = Vec::new();
-        let mut failed = Vec::new();
-        for (id, home) in homes {
-            match dispose_home(home) {
-                Ok(()) => disposed.push(id.clone()),
-                Err(e) => failed.push((id.clone(), e.to_string())),
-            }
-        }
-        (disposed, failed)
-    }
+pub fn dispose_skill_homes(homes: &[(String, PathBuf)]) -> Vec<(String, String)> {
     #[cfg(not(feature = "test-helpers"))]
     {
-        if homes.is_empty() {
-            return (Vec::new(), Vec::new());
+        if homes.is_empty() || trash::delete_all(homes.iter().map(|(_, home)| home)).is_ok() {
+            return Vec::new();
         }
-        let paths = homes.iter().map(|(_, home)| home.as_path());
-        if trash::delete_all(paths).is_ok() {
-            return (homes.iter().map(|(id, _)| id.clone()).collect(), Vec::new());
-        }
-        let mut disposed = Vec::new();
-        let mut failed = Vec::new();
-        for (id, home) in homes {
-            if !home_is_disposable(home) {
-                disposed.push(id.clone());
-                continue;
-            }
-            match dispose_home(home) {
-                Ok(()) => disposed.push(id.clone()),
-                Err(e) => failed.push((id.clone(), e.to_string())),
-            }
-        }
-        (disposed, failed)
     }
+
+    let mut failed = Vec::new();
+    for (id, home) in homes {
+        #[cfg(not(feature = "test-helpers"))]
+        if !home_is_disposable(home) {
+            continue;
+        }
+        if let Err(error) = dispose_home(home) {
+            failed.push((id.clone(), error.to_string()));
+        }
+    }
+    failed
 }
 
 fn resolve_link_target(
@@ -2286,24 +2267,41 @@ impl SkillService {
     #[cfg(any(test, feature = "test-helpers"))]
     pub fn remove_skill_dir(skill_name: &str, home_path: &str) -> Result<(), AppError> {
         let home = std::path::Path::new(home_path);
-        Self::remove_agent_links_for_home(skill_name, home);
+        let staged = Self::stage_agent_links_for_home(skill_name, home)?;
         if home_is_disposable(home) {
-            dispose_home(home)?;
+            if let Err(error) = dispose_home(home) {
+                staged.rollback()?;
+                return Err(error);
+            }
         }
+        staged.commit();
         Ok(())
     }
 
-    pub fn remove_agent_links_for_home(skill_name: &str, home: &std::path::Path) {
+    pub(crate) fn stage_agent_links_for_home(
+        skill_name: &str,
+        home: &std::path::Path,
+    ) -> Result<StagedAgentSymlinkRemoval, AppError> {
+        let mut groups = Vec::new();
+        let mut seen = HashSet::new();
         for agent in config::agents().iter() {
             if let Some(agent_dir) = config::agent_skills_dir(agent) {
-                let symlink_path = agent_dir.join(Self::agent_link_name(skill_name));
-                if is_symlink_or_junction(&symlink_path)
-                    && symlink_target_state(&symlink_path, home) == LinkTargetState::Matches
+                let link = agent_dir.join(Self::agent_link_name(skill_name));
+                if is_symlink_or_junction(&link)
+                    && symlink_target_state(&link, home) == LinkTargetState::Matches
+                    && seen.insert(
+                        agent_dir
+                            .canonicalize()
+                            .unwrap_or_else(|_| agent_dir.clone()),
+                    )
                 {
-                    let _ = Self::safe_remove(&symlink_path);
+                    groups.push((agent_dir, vec![link]));
                 }
             }
         }
+        Self::stage_agent_link_groups(groups, ".links.backup.", 0, |source, destination| {
+            std::fs::rename(source, destination)
+        })
     }
 
     pub(crate) fn stage_agent_symlink_removal_in_dirs(
@@ -2343,27 +2341,41 @@ impl SkillService {
                 }
             }
             if !links.is_empty() {
-                link_groups.push((agent_dir.clone(), links));
+                let parent = agent_dir.parent().ok_or_else(|| {
+                    AppError::BadRequest(format!(
+                        "Agent skills directory has no parent: {}",
+                        agent_dir.display()
+                    ))
+                })?;
+                link_groups.push((parent.to_path_buf(), links));
             }
         }
 
+        Self::stage_agent_link_groups(
+            link_groups,
+            ".skill-zoo-hide-",
+            skipped_unowned_links,
+            &mut rename_link,
+        )
+    }
+
+    fn stage_agent_link_groups(
+        link_groups: Vec<(PathBuf, Vec<PathBuf>)>,
+        prefix: &str,
+        skipped_unowned_links: usize,
+        mut rename_link: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    ) -> Result<StagedAgentSymlinkRemoval, AppError> {
         let mut staged = StagedAgentSymlinkRemoval {
             moved_links: Vec::new(),
             staging_dirs: Vec::new(),
             skipped_unowned_links,
         };
         let mut moves_to_make = Vec::new();
-        for (agent_dir, links) in link_groups {
-            let parent = agent_dir.parent().ok_or_else(|| {
-                AppError::BadRequest(format!(
-                    "Agent skills directory has no parent: {}",
-                    agent_dir.display()
-                ))
-            })?;
+        for (staging_root, links) in link_groups {
             let staging_dir = tempfile::Builder::new()
-                .prefix(".skill-zoo-hide-")
-                .tempdir_in(parent)
-                .map_err(|e| error::io(parent, e))?;
+                .prefix(prefix)
+                .tempdir_in(&staging_root)
+                .map_err(|e| error::io(&staging_root, e))?;
             let staging_path = staging_dir.path().to_path_buf();
             staged.staging_dirs.push(staging_dir);
             for original in links {

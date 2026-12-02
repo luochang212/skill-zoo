@@ -1391,7 +1391,7 @@ async fn remove_skills_impl(
 
     let mut survivors = remove_external_import_skills(state, &resolved, &mut failed);
 
-    let mut disposable: Vec<(SkillCacheEntry, PathBuf)> = Vec::new();
+    let mut disposable = Vec::new();
     for skill in resolved.into_iter().filter(|s| s.origin != "external") {
         let Some(home_path) = skill.home_path.as_deref() else {
             failed.push(RemoveSkillFailure {
@@ -1401,29 +1401,44 @@ async fn remove_skills_impl(
             continue;
         };
         let home = PathBuf::from(home_path);
-        SkillService::remove_agent_links_for_home(&skill.directory, &home);
+        let staged = match SkillService::stage_agent_links_for_home(&skill.directory, &home) {
+            Ok(staged) => staged,
+            Err(error) => {
+                failed.push(RemoveSkillFailure {
+                    skill_id: skill.id,
+                    error: error.to_string(),
+                });
+                continue;
+            }
+        };
         if home_is_disposable(&home) {
-            disposable.push((skill, home));
+            disposable.push((skill, home, staged));
         } else {
+            staged.commit();
             survivors.push(skill);
         }
     }
 
     let homes: Vec<(String, PathBuf)> = disposable
         .iter()
-        .map(|(skill, home)| (skill.id.clone(), home.clone()))
+        .map(|(skill, home, _)| (skill.id.clone(), home.clone()))
         .collect();
-    let (disposed_ids, dispose_failures) = dispose_skill_homes(&homes);
-    for (skill_id, error) in dispose_failures {
-        failed.push(RemoveSkillFailure { skill_id, error });
+    let mut dispose_failures: std::collections::HashMap<_, _> =
+        dispose_skill_homes(&homes).into_iter().collect();
+    for (skill, _, staged) in disposable {
+        if let Some(mut error) = dispose_failures.remove(&skill.id) {
+            if let Err(recovery) = staged.rollback() {
+                error.push_str(&format!(". Recovery incomplete: {recovery}"));
+            }
+            failed.push(RemoveSkillFailure {
+                skill_id: skill.id,
+                error,
+            });
+        } else {
+            staged.commit();
+            survivors.push(skill);
+        }
     }
-    let disposed_ids: HashSet<&String> = disposed_ids.iter().collect();
-    survivors.extend(
-        disposable
-            .into_iter()
-            .filter(|(skill, _)| disposed_ids.contains(&skill.id))
-            .map(|(skill, _)| skill),
-    );
 
     let ssot: Vec<&SkillCacheEntry> = survivors.iter().filter(|s| s.origin == "ssot").collect();
     if !ssot.is_empty() {
@@ -2968,6 +2983,10 @@ mod tests {
             let stuck_home = locked_parent.join("stuck");
             std::fs::create_dir_all(&stuck_home).expect("create stuck skill");
             std::fs::write(stuck_home.join("SKILL.md"), "# Stuck").expect("write stuck skill");
+            let agent_dir = config::get_agent_skills_dir("codex").unwrap();
+            std::fs::create_dir_all(&agent_dir).unwrap();
+            let stuck_link = agent_dir.join("stuck");
+            std::os::unix::fs::symlink(&stuck_home, &stuck_link).unwrap();
             let ok_home = config::get_agents_skills_dir().join("demo-ok");
             std::fs::create_dir_all(&ok_home).expect("create ok skill");
             std::fs::write(ok_home.join("SKILL.md"), "# Ok").expect("write ok skill");
@@ -2999,8 +3018,8 @@ mod tests {
                 },
             );
 
-            std::fs::set_permissions(&locked_parent, std::fs::Permissions::from_mode(0o555))
-                .expect("lock parent directory");
+            std::fs::set_permissions(&stuck_home, std::fs::Permissions::from_mode(0o555))
+                .expect("lock skill directory");
 
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -3013,14 +3032,15 @@ mod tests {
                 ))
                 .expect("remove skills");
 
-            std::fs::set_permissions(&locked_parent, std::fs::Permissions::from_mode(0o755))
-                .expect("restore parent directory");
+            std::fs::set_permissions(&stuck_home, std::fs::Permissions::from_mode(0o755))
+                .expect("restore skill directory");
 
             assert_eq!(result.removed, vec!["ssot:demo-ok".to_string()]);
             assert_eq!(result.failed.len(), 1);
             assert_eq!(result.failed[0].skill_id, "ssot:stuck");
             assert!(!ok_home.exists());
-            assert!(stuck_home.exists());
+            assert!(stuck_home.join("SKILL.md").exists());
+            assert_eq!(std::fs::read_link(&stuck_link).unwrap(), stuck_home);
             assert!(state
                 .skill_cache
                 .read()
@@ -3028,6 +3048,18 @@ mod tests {
                 .find_by_id("ssot:stuck")
                 .is_some());
             assert!(state.metadata.read().unwrap().get("ssot:stuck").starred);
+
+            std::fs::set_permissions(&agent_dir, std::fs::Permissions::from_mode(0o555))
+                .expect("lock agent directory");
+            let result = rt.block_on(remove_skills_impl(&state, vec!["ssot:stuck".to_string()]));
+            std::fs::set_permissions(&agent_dir, std::fs::Permissions::from_mode(0o755))
+                .expect("restore agent directory");
+
+            let result = result.expect("report staging failure");
+            assert!(result.removed.is_empty());
+            assert_eq!(result.failed[0].skill_id, "ssot:stuck");
+            assert!(stuck_home.join("SKILL.md").exists());
+            assert_eq!(std::fs::read_link(stuck_link).unwrap(), stuck_home);
 
             drop(
                 crate::persistence::agent_transaction::AgentLease::acquire(
