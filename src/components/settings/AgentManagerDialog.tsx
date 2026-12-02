@@ -151,7 +151,7 @@ export function AgentManagerDialog({
   visibleAgents: VisibleAgents;
   agentOrder: string[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [query, setQuery] = useState("");
   const [editor, setEditor] = useState<AgentPathInfo | null>();
   const [editorBusy, setEditorBusy] = useState(false);
@@ -296,7 +296,8 @@ export function AgentManagerDialog({
   const hiddenInfos = hiddenOrder
     .map((agent) => pathById.get(agent))
     .filter((info): info is AgentPathInfo => Boolean(info))
-    .filter(matchesQuery);
+    .filter(matchesQuery)
+    .toSorted((a, b) => a.label.localeCompare(b.label, i18n.resolvedLanguage));
   const suppressedInfos = paths.filter((info) => info.suppressedBy && matchesQuery(info));
   const showHiddenRows = Boolean(normalizedQuery) || hiddenExpanded;
   const noResults =

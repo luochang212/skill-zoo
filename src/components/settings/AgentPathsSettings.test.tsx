@@ -86,6 +86,36 @@ describe("AgentPathsSettings", () => {
     expect(await screen.findByText("Edit Custom Agent")).toBeInTheDocument();
   });
 
+  it("sorts hidden agents by display name", async () => {
+    const paths = [
+      { agent: "codex", label: "Codex", path: "/codex", exists: true },
+      { agent: "gemini", label: "Gemini", path: "/gemini", exists: true },
+      { agent: "custom-1", label: "Alpha", path: "/alpha", exists: true },
+      { agent: "cursor", label: "Cursor", path: "/cursor", exists: true },
+    ];
+    mockAgentSettings(paths, { codex: true, gemini: false, "custom-1": false, cursor: false }, [
+      "codex",
+      "gemini",
+      "custom-1",
+      "cursor",
+    ]);
+    renderSettings();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Manage Coding Agents" }));
+    const hidden = screen.getByRole("button", { name: "Hidden (3)" });
+    if (hidden.getAttribute("aria-expanded") === "false") await user.click(hidden);
+
+    expect(
+      screen
+        .getAllByRole("switch", { checked: false })
+        .map((row) => row.getAttribute("aria-label")),
+    ).toEqual([
+      "Toggle visibility for Alpha",
+      "Toggle visibility for Cursor",
+      "Toggle visibility for Gemini",
+    ]);
+  });
+
   it("shows all visible agents in the settings summary", async () => {
     const paths = Array.from({ length: 7 }, (_, index) => ({
       agent: `agent-${index + 1}`,
