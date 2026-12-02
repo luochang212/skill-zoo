@@ -11,6 +11,7 @@ import { queryOptions, useQueries, useQueryClient } from "@tanstack/react-query"
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { isCancelledError } from "@/lib/api/errors";
 import { skillsApi } from "@/lib/api/skills";
 import type { DiscoverRepo, RepoSkillsResult } from "@/types/skills";
 import { RepoTasksContext } from "./repoTasksContext";
@@ -30,7 +31,6 @@ interface RepoEvent {
 interface RepoEntry {
   repo: DiscoverRepo;
   dismissed: boolean;
-  cancelled: boolean;
 }
 
 function repoRef(repo: DiscoverRepo) {
@@ -60,7 +60,7 @@ function useSessionTasks(activeRepo: DiscoverRepo | null, onOpen: (repo: Discove
     setEntries((previous) =>
       previous.some((entry) => repoTaskKey(entry.repo) === repoTaskKey(repo))
         ? previous
-        : [...previous, { repo, dismissed: false, cancelled: false }],
+        : [...previous, { repo, dismissed: false }],
     );
   }, []);
 
@@ -136,7 +136,7 @@ function useSessionTasks(activeRepo: DiscoverRepo | null, onOpen: (repo: Discove
     }));
     setEntries((previous) =>
       previous.map((entry) =>
-        repoTaskKey(entry.repo) === key ? { ...entry, dismissed: false, cancelled: false } : entry,
+        repoTaskKey(entry.repo) === key ? { ...entry, dismissed: false } : entry,
       ),
     );
     const request = skillsApi
@@ -164,11 +164,12 @@ function useSessionTasks(activeRepo: DiscoverRepo | null, onOpen: (repo: Discove
   });
   const tasks = entries.map((entry, index) => {
     const query = queries[index]!;
+    const cancelled = !query.isFetching && isCancelledError(query.error);
     return {
       repo: entry.repo,
       selectedKeys: selection[JSON.stringify(repoRef(entry.repo))] ?? EMPTY_SELECTION,
-      dismissed: entry.dismissed,
-      cancelled: entry.cancelled,
+      dismissed: entry.dismissed || cancelled,
+      cancelled,
       key: repoTaskKey(entry.repo),
       query,
       progress: query.isFetching ? (progress[repoTaskKey(entry.repo)] ?? null) : null,
@@ -191,13 +192,6 @@ function useSessionTasks(activeRepo: DiscoverRepo | null, onOpen: (repo: Discove
     void skillsApi
       .cancelRepoSkills(repo.owner, repo.name, repo.branch || undefined, repo.path)
       .catch(() => {});
-    setEntries((previous) =>
-      previous.map((entry) =>
-        repoTaskKey(entry.repo) === repoTaskKey(repo)
-          ? { ...entry, dismissed: true, cancelled: true }
-          : entry,
-      ),
-    );
   }, []);
 
   const refresh = useCallback(

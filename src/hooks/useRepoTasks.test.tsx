@@ -17,7 +17,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function deferred() {
   let resolve!: (value: RepoSkillsResult) => void;
-  let reject!: (error: Error) => void;
+  let reject!: (error: unknown) => void;
   const promise = new Promise<RepoSkillsResult>((yes, no) => {
     resolve = yes;
     reject = no;
@@ -95,7 +95,10 @@ describe("repository session tasks", () => {
 
   it("loads and cancels a subtree independently from the full repository", async () => {
     const subtree = { ...repo, path: "plugins/tool" };
-    vi.mocked(skillsApi.getRepoSkills).mockImplementation(() => new Promise(() => {}));
+    const request = deferred();
+    vi.mocked(skillsApi.getRepoSkills)
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockReturnValueOnce(request.promise);
     vi.mocked(skillsApi.cancelRepoSkills).mockResolvedValue(undefined);
     const hook = setup(subtree);
     act(() => {
@@ -124,8 +127,11 @@ describe("repository session tasks", () => {
       undefined,
       "plugins/tool",
     );
+    await act(async () => {
+      request.reject({ code: "cancelled", message: "Load cancelled" });
+    });
     expect(hook.result.current.tasks[0]?.cancelled).toBe(false);
-    expect(hook.result.current.tasks[1]?.cancelled).toBe(true);
+    await waitFor(() => expect(hook.result.current.tasks[1]?.cancelled).toBe(true));
   });
 
   it("reloads a completed sibling when revisited after refreshing the same branch", async () => {
@@ -220,6 +226,22 @@ describe("repository session tasks", () => {
     );
   });
 
+  it("keeps a completed load when the cancellation request loses the race", async () => {
+    const request = deferred();
+    vi.mocked(skillsApi.getRepoSkills).mockReturnValue(request.promise);
+    vi.mocked(skillsApi.cancelRepoSkills).mockResolvedValue(undefined);
+    const hook = setup(null);
+    act(() => hook.result.current.register(repo));
+    await waitFor(() => expect(skillsApi.getRepoSkills).toHaveBeenCalledOnce());
+
+    act(() => hook.result.current.cancel(repo));
+    await act(async () => request.resolve(data));
+
+    await waitFor(() => expect(hook.result.current.tasks[0]?.query.isSuccess).toBe(true));
+    expect(hook.result.current.tasks[0]?.cancelled).toBe(false);
+    expect(hook.result.current.tasks[0]?.dismissed).toBe(false);
+  });
+
   it("cancels a running load: the entry vanishes, no failure notice fires, and reload restarts fresh", async () => {
     const request = deferred();
     request.promise.catch(() => {});
@@ -231,11 +253,12 @@ describe("repository session tasks", () => {
 
     act(() => hook.result.current.cancel(repo));
     expect(skillsApi.cancelRepoSkills).toHaveBeenCalledWith("owner", "repo", undefined, undefined);
-    expect(hook.result.current.tasks[0]?.dismissed).toBe(true);
+    expect(hook.result.current.tasks[0]?.dismissed).toBe(false);
 
     await act(async () => {
-      request.reject(Object.assign(new Error("Load cancelled"), { code: "cancelled" }));
+      request.reject({ code: "cancelled", message: "Load cancelled" });
     });
+    await waitFor(() => expect(hook.result.current.tasks[0]?.dismissed).toBe(true));
     expect(toast.error).not.toHaveBeenCalled();
 
     await act(async () => {

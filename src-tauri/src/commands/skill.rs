@@ -2045,44 +2045,44 @@ pub async fn get_repo_skills(
 
     let cancel_key = repo_load_cancel_key(&owner, &name, branch.as_deref(), path.as_deref());
     let (registration, handle) = state.repo_load_cancels.register(&cancel_key);
-    let discovery = Abortable::new(
-        SkillService::discover_from_repo_capped(
-            &owner,
-            &name,
-            branch.as_deref(),
-            1000,
-            path.as_deref(),
-            force,
-            Some(&app),
-        ),
-        registration,
-    );
-    let discovered = match discovery.await {
-        Ok(result) => result.map_err(CommandError::from),
-        Err(_aborted) => Err(CommandError::cancelled()),
-    };
-    state.repo_load_cancels.finish(&cancel_key, &handle);
-    let (mut skills, total) = discovered?;
-
-    state.rebuild_cache().await.map_err(CommandError::from)?;
-
-    let cache = visible_discover_conflict_cache(&state)?;
-    let lock = SkillLock::read().map_err(CommandError::from)?;
-
-    for skill in &mut skills {
-        (skill.install_status, skill.installed_skill_id) =
-            SkillService::classify_discoverable_skill(
-                &cache,
-                &lock,
-                &skill.directory,
-                &skill.key,
+    let load = Abortable::new(
+        async {
+            let (mut skills, total) = SkillService::discover_from_repo_capped(
                 &owner,
                 &name,
                 branch.as_deref(),
-            );
-    }
+                1000,
+                path.as_deref(),
+                force,
+                Some(&app),
+            )
+            .await?;
 
-    Ok(RepoSkillsResult { skills, total })
+            state.rebuild_cache().await?;
+
+            let cache = visible_discover_conflict_cache(&state)?;
+            let lock = SkillLock::read()?;
+
+            for skill in &mut skills {
+                (skill.install_status, skill.installed_skill_id) =
+                    SkillService::classify_discoverable_skill(
+                        &cache,
+                        &lock,
+                        &skill.directory,
+                        &skill.key,
+                        &owner,
+                        &name,
+                        branch.as_deref(),
+                    );
+            }
+
+            Ok(RepoSkillsResult { skills, total })
+        },
+        registration,
+    );
+    let result = load.await;
+    state.repo_load_cancels.finish(&cancel_key, &handle);
+    result.unwrap_or_else(|_| Err(CommandError::cancelled()))
 }
 
 fn repo_load_cancel_key(

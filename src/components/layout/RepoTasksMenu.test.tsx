@@ -112,8 +112,15 @@ it("shows stages and bytes without a line or percentage and opens the correct br
 });
 
 it("offers cancellation for a running load and removes the entry without navigating", async () => {
-  vi.mocked(skillsApi.getRepoSkills).mockReturnValue(new Promise(() => {}));
-  vi.mocked(skillsApi.cancelRepoSkills).mockResolvedValue(undefined);
+  let cancelLoad!: (error: unknown) => void;
+  vi.mocked(skillsApi.getRepoSkills).mockReturnValue(
+    new Promise((_, reject) => {
+      cancelLoad = reject;
+    }),
+  );
+  vi.mocked(skillsApi.cancelRepoSkills).mockImplementation(async () => {
+    cancelLoad({ code: "cancelled", message: "Load cancelled" });
+  });
   const { onOpen, user } = setup();
   await waitFor(() => expect(skillsApi.getRepoSkills).toHaveBeenCalledOnce());
   await user.click(screen.getByRole("button", { name: /Download tasks:/ }));
