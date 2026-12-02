@@ -165,7 +165,6 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
     if (value === kind) return;
     setSkeletonRows(skills.length > 0 ? Math.ceil(Math.min(limit, skills.length) / columns) : 3);
     setKind(value);
-    setLimit(INITIAL_LIMIT);
     setAnimateFirstBatch(false);
   };
   const number = new Intl.NumberFormat(i18n.language, {
@@ -173,7 +172,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
     maximumFractionDigits: 1,
   });
   return (
-    <section ref={sectionRef} className="mt-6">
+    <section ref={sectionRef} className="mt-6 min-h-[100cqh]">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <h2 className="text-sm font-semibold">{t("browse.community")}</h2>
         <div

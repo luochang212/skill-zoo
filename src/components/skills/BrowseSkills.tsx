@@ -269,7 +269,7 @@ export function BrowseSkills({ selectedRepo, onSelectRepo }: BrowseSkillsProps) 
 
   return (
     <div className="relative h-full">
-      <ScrollArea className="h-full">
+      <ScrollArea className="h-full [container-type:size]">
         <div className="mx-auto flex min-h-full max-w-6xl flex-col p-6 pb-10">
           <div className="flex items-center gap-3 shrink-0">
             <div className="relative max-w-xl flex-1" ref={searchRef}>

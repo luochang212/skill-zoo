@@ -157,7 +157,7 @@ describe("community discovery", () => {
     expect(firstBatch?.style.animationDelay).toBe("25ms");
     fireEvent.click(screen.getByRole("button", { name: "Latest" }));
     expect(mocks.hook).toHaveBeenLastCalledWith("trending");
-    expect(screen.getAllByText(/installs · 24h/)).toHaveLength(12);
+    expect(screen.getAllByText(/installs · 24h/)).toHaveLength(22);
     loadNextBatch();
     expect(screen.getByRole("button", { name: /^skill-1 ·/ }).closest("li")).not.toHaveClass(
       "animate-catalog-card-in",
