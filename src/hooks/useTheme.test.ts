@@ -85,7 +85,6 @@ describe("subscribeToSystemTheme", () => {
     const unsubscribe = subscribeToSystemTheme();
 
     expect(media.listenerCount()).toBe(1);
-    expect(document.documentElement.classList.contains("light")).toBe(true);
 
     act(() => media.changeTo(true));
 

@@ -44,6 +44,7 @@ impl RepoLoadCancels {
 }
 
 pub struct AppState {
+    pub main_window_ready: std::sync::atomic::AtomicBool,
     pub update_exit: crate::services::update_exit::UpdateExitState,
     pub skill_cache: RwLock<SkillCache>,
     pub metadata: RwLock<MetadataStore>,
@@ -121,6 +122,7 @@ impl AppState {
 
     pub fn new(skill_cache: SkillCache, metadata: MetadataStore, settings: Settings) -> Self {
         Self {
+            main_window_ready: Default::default(),
             update_exit: Default::default(),
             skill_cache: RwLock::new(skill_cache),
             metadata: RwLock::new(metadata),

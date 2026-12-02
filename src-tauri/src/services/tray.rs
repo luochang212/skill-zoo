@@ -4,6 +4,7 @@ use crate::services::skill_usage_cache::{self, SkillUsageCache};
 use crate::store::AppState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
@@ -549,11 +550,30 @@ fn handle_tray_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 }
 
 pub fn show_main_window(app: &AppHandle) {
+    if !app
+        .try_state::<AppState>()
+        .is_some_and(|state| state.main_window_ready.load(Ordering::Relaxed))
+    {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+#[tauri::command]
+pub fn finish_main_window_startup(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    if !state.main_window_ready.load(Ordering::Relaxed) {
+        window.show().map_err(|error| error.to_string())?;
+        state.main_window_ready.store(true, Ordering::Relaxed);
+        let _ = window.set_focus();
+    }
+    Ok(())
 }
 
 fn copy_companion_item(app: &AppHandle, item_id: &str) -> Result<(), String> {

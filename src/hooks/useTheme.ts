@@ -9,7 +9,7 @@ function systemPrefersDark() {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 }
 
-function storedTheme(): Theme {
+export function storedTheme(): Theme {
   return (localStorage.getItem("theme") as Theme | null) ?? "system";
 }
 
@@ -22,18 +22,18 @@ export function applyTheme(theme: Theme) {
   document.documentElement.style.colorScheme = scheme;
   document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", scheme);
 
-  invoke("set_window_theme", { theme }).catch(() => {});
+  return invoke("set_window_theme", { theme }).catch(() => {});
+}
+
+function handleSystemThemeChange() {
+  if (storedTheme() === "system") applyTheme("system");
 }
 
 export function subscribeToSystemTheme(): () => void {
   const mql = window.matchMedia?.("(prefers-color-scheme: dark)");
   if (!mql) return () => {};
-  if (storedTheme() === "system") applyTheme("system");
-  const handler = () => {
-    if (storedTheme() === "system") applyTheme("system");
-  };
-  mql.addEventListener("change", handler);
-  return () => mql.removeEventListener("change", handler);
+  mql.addEventListener("change", handleSystemThemeChange);
+  return () => mql.removeEventListener("change", handleSystemThemeChange);
 }
 
 export function useTheme() {

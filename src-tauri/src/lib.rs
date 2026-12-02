@@ -36,11 +36,7 @@ pub fn run() {
         .manage(commands::translation::TranslationState::default())
         .manage(services::skill_usage_cache::SkillUsageCache::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            services::tray::show_main_window(app);
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -203,6 +199,7 @@ pub fn run() {
             commands::settings::set_tray_language,
             commands::settings::get_skill_usage,
             commands::settings::set_window_theme,
+            services::tray::finish_main_window_startup,
             commands::settings::get_visible_agents,
             commands::settings::update_agent_preferences,
             commands::settings::clear_download_cache,

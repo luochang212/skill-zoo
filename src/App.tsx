@@ -12,6 +12,7 @@ import {
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
@@ -53,7 +54,7 @@ import {
   useSkillsWatcher,
 } from "@/hooks/useSkills";
 import { useBackgroundSkillUpdates } from "@/hooks/useBackgroundSkillUpdates";
-import { applyTheme, subscribeToSystemTheme } from "@/hooks/useTheme";
+import { applyTheme, storedTheme, subscribeToSystemTheme } from "@/hooks/useTheme";
 import { settingsApi } from "@/lib/api/settings";
 import type { View, DiscoverRepo, SidebarCategory } from "@/types/skills";
 
@@ -158,9 +159,17 @@ export default function App() {
   useBackgroundSkillUpdates();
 
   useEffect(() => {
-    const theme = (localStorage.getItem("theme") as string | null) ?? "system";
-    applyTheme(theme as "light" | "dark" | "system");
-    return subscribeToSystemTheme();
+    let active = true;
+    const unsubscribe = subscribeToSystemTheme();
+    applyTheme(storedTheme())
+      .then(() => {
+        if (active && isTauri()) return invoke("finish_main_window_startup");
+      })
+      .catch(console.error);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
