@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.5] — 2026-12-02
+
+### Fixed
+- Updating an installed skill whose local contents cannot be verified — including skills with a missing, empty, or legacy `skillFolderHash` baseline or an unreadable folder — now requires explicit overwrite confirmation on single updates and is skipped during batch updates. Confirming an update writes a fresh content baseline; missing folders remain reinstallable.
+- Removing a skill now stages matched agent directory links before disposing the skill folder and restores them if disposal fails, reporting the staging paths when rollback is incomplete.
+- Cancelling a repository load remains effective through cache rebuild and classification, and a load that has already produced a result no longer flips to cancelled.
+- Switching catalog tabs in Discover preserves the loaded card limit and reserves matching skeleton rows and viewport height so the catalogue no longer shrinks or jumps.
+- Hidden agents in Settings are sorted by localized display name while visible agents keep their configured order.
+- CLI: archive and restore now surface incomplete rollback recovery failures along with both affected paths instead of swallowing recovery errors.
+- Website: the download modal opens immediately with the manual release fallback while `version.json` is loading, refreshes the selected platform once resolved, ignores clicks from a closed modal, and describes agent links as directory links.
+
 ## [1.3.4] — 2026-12-02
 
 ### Changed
