@@ -20,7 +20,11 @@ paths:
 
 ## Decision
 
-每个生命周期写入在 services 层有一个受守卫的生产入口，按固定顺序获取三重守卫：update-exit 保护（`state.update_exit.start_update()`）、跨进程本地租约（`state.acquire_local_lease()`，见 `src-tauri/src/store.rs` 的实现：取锁前重载 metadata 以与 CLI 并发写共存）、刷新互斥锁（`state.cache_refresh_lock`）。守卫对象同时拥有缓存与元数据的写入和快照恢复（如 `skill_archive.rs` 的 `ArchiveWrite`、`services/skill/merge.rs` 的 `merge_duplicates`）。无守卫的裸签名只允许存在于 `#[cfg(any(test, feature = "test-helpers"))]` 构建；IPC 命令只做委托。失败恢复采用操作前完整快照（缓存、元数据、imports 注册表、lock），恢复不完整必须明示并保留备份位置；不新增崩溃/断电原子性承诺。
+每个生命周期写入在 services 层有一个受守卫的生产入口，按固定顺序获取三重守卫：update-exit 保护（`state.update_exit.start_update()`）、跨进程本地租约（`state.acquire_local_lease()`，见 `src-tauri/src/store.rs` 的实现：取锁前重载 metadata 以与 CLI 并发写共存）、刷新互斥锁（`state.cache_refresh_lock`）。守卫对象同时拥有缓存与元数据的写入和快照恢复（如 `skill_archive.rs` 的 `ArchiveWrite`、`services/skill/merge.rs` 的 `merge_duplicates`）。
+
+安装、更新与按仓库批量更新是这个顺序的显式例外：下载与解压的时长由网络决定，跨网络持有 refresh 会长期阻塞 watcher 重建，因此它们只持有 update 与 lease，变更落盘后由 `refresh_installed_skills` 在重扫时获取 refresh。自定义 agent 注册同样只持有 lease：多文件写入由 `agent-lifecycle.json` 日志保证可恢复，缓存重建在内部获取 refresh。移除、归档、恢复、合并与外部导入仍按 update、lease、refresh 的顺序执行。
+
+无守卫的裸签名只允许存在于 `#[cfg(any(test, feature = "test-helpers"))]` 构建；IPC 命令只做委托。失败恢复采用操作前完整快照（缓存、元数据、imports 注册表、lock），恢复不完整必须明示并保留备份位置；不新增崩溃/断电原子性承诺。
 
 ## Alternatives considered
 

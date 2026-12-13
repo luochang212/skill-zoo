@@ -34,7 +34,7 @@ Local Agent Skills Manager: Discover, install, and manage skills for AI coding t
 
 ## 🚀 Features
 
-- **Explore & Install**: Search and download skills from GitHub repositories
+- **Explore & Install**: Search and download skills from GitHub repositories (paste `owner/name`; a branch name containing `/` is not resolved from a pasted URL)
 - **Update Skills**: Update installed skills to the latest version from GitHub
 - **Skill Authoring**: Built-in Markdown editor to create skills anywhere, anytime
 - **Batch Operations**: Install, delete, or merge duplicate skills in bulk

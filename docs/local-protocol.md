@@ -144,6 +144,7 @@ plugin entries, so the switched-off feature has no runtime presence.
 - Adding optional fields usually does not require a schema version bump.
 - Removing fields, renaming fields, changing required fields, or changing write/read semantics requires a schema version bump or an explicit migration plan.
 - Do not rely on byte-for-byte JSON formatting. Compatibility is semantic.
+- An unreadable `settings.json` is preserved as `settings.json.corrupt-<timestamp>` before the desktop starts with defaults; the unreadable bytes are never overwritten in place.
 
 ## Fixture Maintenance
 
