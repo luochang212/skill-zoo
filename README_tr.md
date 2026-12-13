@@ -35,13 +35,16 @@ Yerel Agent Skills Yöneticisi: Claude Code, Codex, Cursor, Hermes, OpenClaw, Pi
 
 ## 🚀 Özellikler
 
-- **Keşfet ve Yükle**: GitHub depolarından becerileri arayın ve indirin
+- **Keşfet ve Yükle**: GitHub depolarından becerileri arayın ve indirin (`owner/name` yapıştırın; `/` içeren dal adları yapıştırılan URL'den çözümlenmez)
 - **Becerileri Güncelle**: Yüklü becerileri GitHub'daki en son sürüme güncelleyin
 - **Beceri Oluşturma**: Her zaman, her yerde beceri oluşturmak için yerleşik Markdown düzenleyici
 - **Toplu İşlemler**: Yinelenen becerileri toplu olarak yükleyin, silin veya birleştirin
 - **Güvenlik Denetimi**: skills.sh üzerinden topluluk denetim puanlarını görüntüleyin
 - **Tutarlılık Kontrolü**: Üç tür tutarsızlığı proaktif olarak tespit edin ve düzeltme önerileri alın
 - **Beceri Arşivi**: Bağlam yükünü azaltmak için becerileri geçici depolama olarak arşive taşıyın
+- **Beceri Çevirisi**: Beceri içeriğini yapılandırılabilir bir model ve önbelleğe alınmış sonuçlarla yapay zeka kullanarak okuma dilinize çevirin
+- **Ortak Komutlar**: Sık kullanılan beceri komutlarını tepsi menüsünde tutun ve kopyalamak için tıklayın
+- **Kullanım Alışkanlıkları**: Geçmiş beceri kullanımını zaman içinde gözden geçirin
 - **CLI + WUI**: Kodlama ajanları ve insanlar için Skill Zoo kontrol arayüzleri sağlar
 
 ## 🙌 CLI
@@ -65,7 +68,7 @@ En son sürümü [Releases](https://github.com/luochang212/skill-zoo/releases) s
 
 ### macOS
 
-1. `.dmg` dosyasını indirin.
+1. `.dmg` dosyasını indirin (macOS 14 veya üzeri gerekir).
 2. Açın ve `skill-zoo.app` dosyasını `Applications` klasörüne sürükleyin.
 
 ### Windows
@@ -87,7 +90,7 @@ chmod +x Skill-Zoo-*-Linux-*.AppImage
 ## 😇 Güven ve Güvenlik
 
 - **Denetlenebilir Kod**: %100 açık kaynaklıdır. Her derleme herkesin inceleyebilmesi için GitHub Actions üzerinde çalışır.
-- **İsteğe Bağlı Bağlantı**: Arka planda yoklama yapmaz. Ağ yalnızca göz atma veya yükleme sırasında, ayrıca uygulama güncellemeleri için ara sıra yapılan otomatik kontrollerde kullanılır (açılışta önbelleğe alınmış bir güncelleme varsa ve Ayarlar'da günde en fazla bir kez).
+- **İsteğe Bağlı Bağlantı**: Arka planda yoklama yapmaz. Ağ yalnızca göz atma, yükleme ve yapılandırdığınız model üzerinden yapay zeka çevirisi gibi kullanıcı eylemlerinde, ayrıca uygulama güncellemeleri için ara sıra yapılan otomatik kontrollerde kullanılır (açılışta önbelleğe alınmış bir güncelleme varsa ve Ayarlar'da günde en fazla bir kez).
 - **Kontrol Sizde**: Gerçek dosyalara dokunan her işlem (silme, taşıma, üzerine yazma) önce onay ister.
 
 ## 💡 Katkıda Bulunma
