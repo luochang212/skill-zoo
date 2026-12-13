@@ -1346,6 +1346,7 @@ async fn remove_skills_impl(
     state: &AppState,
     skill_ids: Vec<String>,
 ) -> Result<RemoveSkillsResult, CommandError> {
+    let _update_guard = state.update_exit.start_update();
     let _agent_lease = state.acquire_local_lease()?;
     let _refresh = state.cache_refresh_lock.lock().await;
     let mut failed: Vec<RemoveSkillFailure> = Vec::new();

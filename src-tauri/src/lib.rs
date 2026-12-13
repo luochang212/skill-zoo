@@ -69,10 +69,12 @@ pub fn run() {
                 persistence::MetadataStore::load().unwrap_or_else(|_| persistence::MetadataStore {
                     entries: std::collections::HashMap::new(),
                 });
-            let settings =
-                persistence::Settings::load().unwrap_or_else(|_| persistence::Settings {
+            let settings = persistence::Settings::load_preserving_corrupt().unwrap_or_else(|e| {
+                eprintln!("Failed to load settings, starting with defaults: {e}");
+                persistence::Settings {
                     values: std::collections::HashMap::new(),
-                });
+                }
+            });
 
             config::set_github_credentials(
                 settings.get("github_token").map(String::as_str),

@@ -196,7 +196,7 @@ impl AppError {
             AppError::Io(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                 "permissionDenied"
             }
-            AppError::Io(error) if error.raw_os_error() == Some(28) => "diskFull",
+            AppError::Io(error) if error.kind() == std::io::ErrorKind::StorageFull => "diskFull",
             AppError::NotFound(_) => "notFound",
             AppError::BadRequest(_) => "badRequest",
             _ => "generic",
@@ -339,6 +339,15 @@ mod tests {
 
         assert_eq!(command_error.code, "repoNotFound");
         assert_eq!(command_error.repo.as_deref(), Some("owner/repo"));
+    }
+
+    #[test]
+    fn command_error_classifies_storage_full_across_platforms() {
+        let error = AppError::Io(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            "no space left on device",
+        ));
+        assert_eq!(CommandError::from(error).code, "diskFull");
     }
 
     #[test]

@@ -218,11 +218,8 @@ pub fn setup_tray(app: &mut App) -> tauri::Result<()> {
     state.recent_menu.lock().unwrap().replace(recent_menu);
     let handle = app_handle.clone();
     tauri::async_runtime::spawn(async move {
-        loop {
-            let agent = skill_usage_cache::selected_agent(&handle);
-            let _ = skill_usage_cache::load_usage(&handle, agent).await;
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        }
+        let agent = skill_usage_cache::selected_agent(&handle);
+        let _ = skill_usage_cache::load_usage(&handle, agent).await;
     });
 
     Ok(())

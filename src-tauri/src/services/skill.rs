@@ -1558,13 +1558,6 @@ impl SkillService {
         }
         .await;
 
-        let _ = app_handle.map(|h| {
-            h.emit(
-                "repo-load-done",
-                serde_json::json!({ "owner": owner, "repo": name, "branch": branch, "path": path }),
-            )
-        });
-
         result
     }
 

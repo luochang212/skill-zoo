@@ -19,6 +19,8 @@ struct TreeEntry {
 pub struct RepoTreeResponse {
     sha: String,
     tree: Vec<TreeEntry>,
+    #[serde(default)]
+    truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -617,13 +619,25 @@ impl CliService {
         }
         match resp.status().as_u16() {
             200 => {
-                let json: RepoTreeResponse = resp.json().await.map_err(|e| {
+                let tree: RepoTreeResponse = resp.json().await.map_err(|e| {
                     AppError::Parse(format!("Invalid tree response from GitHub: {e}"))
                 })?;
-                Ok(Some(json))
+                Self::ensure_complete_tree(tree, repo).map(Some)
             }
             _ => Ok(None),
         }
+    }
+
+    fn ensure_complete_tree(
+        tree: RepoTreeResponse,
+        repo: &str,
+    ) -> Result<RepoTreeResponse, AppError> {
+        if tree.truncated {
+            return Err(AppError::BadRequest(format!(
+                "GitHub truncated the file tree for {repo}; it is too large to verify skill contents."
+            )));
+        }
+        Ok(tree)
     }
 
     pub fn get_folder_sha_from_tree(tree: &RepoTreeResponse, path: &str) -> Option<String> {
@@ -1326,6 +1340,17 @@ impl CliService {
 mod tests {
     use super::*;
 
+    #[test]
+    fn rejects_truncated_repository_trees_instead_of_using_partial_digests() {
+        let truncated: RepoTreeResponse =
+            serde_json::from_str(r#"{"sha":"abc","tree":[],"truncated":true}"#).unwrap();
+        assert!(CliService::ensure_complete_tree(truncated, "owner/repo").is_err());
+
+        let complete: RepoTreeResponse =
+            serde_json::from_str(r#"{"sha":"abc","tree":[]}"#).unwrap();
+        assert!(CliService::ensure_complete_tree(complete, "owner/repo").is_ok());
+    }
+
     async fn wait_for_partial_downloads(cache_dir: &Path, expected: usize) {
         loop {
             if std::fs::read_dir(cache_dir).is_ok_and(|entries| {
@@ -1892,6 +1917,7 @@ mod tests {
     fn known_update_from_tree_reports_missing_skill_path() {
         let entry = test_lock_entry("owner/repo", Some("skills/demo"), Some("old"));
         let tree = RepoTreeResponse {
+            truncated: false,
             sha: "root".to_string(),
             tree: vec![TreeEntry {
                 path: "skills/other".to_string(),
@@ -2207,6 +2233,7 @@ mod tests {
     #[test]
     fn root_path_variants_use_repository_tree_sha() {
         let tree = RepoTreeResponse {
+            truncated: false,
             sha: "root-sha".to_string(),
             tree: Vec::new(),
         };
@@ -2227,6 +2254,7 @@ mod tests {
             sha: sha.to_string(),
         };
         let tree = RepoTreeResponse {
+            truncated: false,
             sha: "root-sha".to_string(),
             tree: vec![
                 tree_entry("docs/说明.md", "blob", "b2"),
@@ -2264,10 +2292,12 @@ mod tests {
             sha: sha.to_string(),
         };
         let tree_a = RepoTreeResponse {
+            truncated: false,
             sha: "commit-a".to_string(),
             tree: vec![tree_entry("SKILL.md", "a1")],
         };
         let tree_b = RepoTreeResponse {
+            truncated: false,
             sha: "commit-b".to_string(),
             tree: vec![tree_entry("SKILL.md", "a1")],
         };
@@ -2280,6 +2310,7 @@ mod tests {
         assert!(decision.unwrap().is_none());
 
         let tree_c = RepoTreeResponse {
+            truncated: false,
             sha: "commit-c".to_string(),
             tree: vec![tree_entry("SKILL.md", "a2")],
         };
@@ -2294,6 +2325,7 @@ mod tests {
     #[test]
     fn update_without_content_digest_falls_back_to_commit_baseline() {
         let tree = RepoTreeResponse {
+            truncated: false,
             sha: "commit-new".to_string(),
             tree: vec![TreeEntry {
                 path: "SKILL.md".to_string(),
@@ -2629,6 +2661,7 @@ mod tests {
 
     fn test_update_tree(sha: &str) -> RepoTreeResponse {
         RepoTreeResponse {
+            truncated: false,
             sha: "root".into(),
             tree: vec![TreeEntry {
                 path: "skills/demo".into(),

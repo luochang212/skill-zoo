@@ -266,7 +266,34 @@ impl Settings {
             });
         }
         let content = std::fs::read_to_string(&path).map_err(|e| error::io(&path, e))?;
+        if content.trim().is_empty() {
+            return Ok(Self {
+                values: HashMap::new(),
+            });
+        }
         serde_json::from_str(&content).map_err(|e| AppError::Parse(format!("settings.json: {e}")))
+    }
+
+    pub fn load_preserving_corrupt() -> Result<Self, AppError> {
+        match Self::load() {
+            Ok(settings) => Ok(settings),
+            Err(AppError::Parse(_)) => {
+                let path = config::get_app_config_dir().join("settings.json");
+                let backup = path.with_file_name(format!(
+                    "settings.json.corrupt-{}",
+                    chrono::Utc::now().timestamp()
+                ));
+                std::fs::rename(&path, &backup).map_err(|e| error::io(&path, e))?;
+                eprintln!(
+                    "settings.json could not be parsed; preserved at {} and starting with defaults",
+                    backup.display()
+                );
+                Ok(Self {
+                    values: HashMap::new(),
+                })
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn save(&self) -> Result<(), AppError> {
@@ -285,6 +312,56 @@ impl Settings {
 
     pub fn set(&mut self, key: String, value: String) {
         self.values.insert(key, value);
+    }
+}
+
+#[cfg(test)]
+mod settings_recovery_tests {
+    use super::*;
+
+    #[test]
+    fn empty_settings_file_loads_as_default() {
+        let home = tempfile::tempdir().unwrap();
+        crate::config::with_test_home(home.path(), || {
+            let path = config::get_app_config_dir().join("settings.json");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, " \n").unwrap();
+            assert!(Settings::load().unwrap().values.is_empty());
+        });
+    }
+
+    #[test]
+    fn corrupt_settings_are_preserved_before_defaults_replace_them() {
+        let home = tempfile::tempdir().unwrap();
+        crate::config::with_test_home(home.path(), || {
+            let dir = config::get_app_config_dir();
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("settings.json");
+            std::fs::write(&path, "{not json").unwrap();
+
+            let settings = Settings::load_preserving_corrupt().unwrap();
+            assert!(settings.values.is_empty());
+            assert!(!path.exists());
+
+            let backups: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("settings.json.corrupt-")
+                })
+                .collect();
+            assert_eq!(backups.len(), 1);
+            assert_eq!(
+                std::fs::read_to_string(backups[0].path()).unwrap(),
+                "{not json"
+            );
+
+            settings.save().unwrap();
+            assert!(Settings::load().unwrap().values.is_empty());
+        });
     }
 }
 

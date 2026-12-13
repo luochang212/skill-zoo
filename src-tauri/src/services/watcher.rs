@@ -115,9 +115,8 @@ pub fn start_skill_watcher<R: tauri::Runtime>(
     let mut watcher = notify::RecommendedWatcher::new(
         move |res: Result<Event, notify::Error>| {
             if let Ok(event) = res {
-                match event.kind {
-                    EventKind::Access(_) | EventKind::Other => return,
-                    _ => {}
+                if !should_forward(&event) {
+                    return;
                 }
                 let _ = tx.blocking_send(event);
             }
@@ -132,6 +131,10 @@ pub fn start_skill_watcher<R: tauri::Runtime>(
     let join_handle = tauri::async_runtime::spawn(debounced_rebuild_loop(rx, app_handle));
 
     Ok((watcher, join_handle))
+}
+
+fn should_forward(event: &Event) -> bool {
+    event.need_rescan() || !matches!(event.kind, EventKind::Access(_) | EventKind::Other)
 }
 
 async fn debounced_rebuild_loop<R: tauri::Runtime>(
@@ -442,6 +445,27 @@ pub fn restart_skill_watcher<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forwards_rescan_notices_so_dropped_events_still_trigger_a_rebuild() {
+        use notify::event::{AccessKind, Flag};
+
+        let rescan = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        assert!(should_forward(&rescan));
+        assert_eq!(
+            classify_events(&[rescan], &[]),
+            RefreshPlan::FullRebuild,
+            "a rescan notice must reach the classifier as a full rebuild"
+        );
+        assert!(should_forward(&event(
+            EventKind::Create(CreateKind::File),
+            PathBuf::from("/tmp/skill")
+        )));
+        assert!(!should_forward(&Event::new(EventKind::Access(
+            AccessKind::Any
+        ))));
+        assert!(!should_forward(&Event::new(EventKind::Other)));
+    }
 
     #[tokio::test]
     async fn incremental_refresh_waits_before_scanning_during_an_active_refresh() {
