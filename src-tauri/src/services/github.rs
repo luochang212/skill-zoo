@@ -461,6 +461,13 @@ mod tests {
     }
 
     #[test]
+    fn repo_query_treats_only_the_first_tree_segment_as_the_branch() {
+        let query = parse_repo_query("https://github.com/owner/repo/tree/feature/tools").unwrap();
+        assert_eq!(query.branch.as_deref(), Some("feature"));
+        assert_eq!(query.path.as_deref(), Some("tools"));
+    }
+
+    #[test]
     fn repo_query_extracts_sub_path_from_tree_and_blob_urls() {
         let query = parse_repo_query("https://github.com/cursor/plugins/tree/main/pstack").unwrap();
         assert_eq!(query.owner, "cursor");
