@@ -178,7 +178,7 @@ describe("fixDoctor", () => {
     const home = await makeTempHome();
     const paths = getPaths(home);
     const skillDir = path.join(paths.agentsSkillsDir, "demo");
-    const wrongDir = path.join(home, "wrong-target");
+    const wrongDir = path.join(paths.agentsSkillsDir, "other");
     const codexLink = path.join(home, ".codex", "skills", "demo");
     await writeSkill(skillDir, "name: Demo");
     await fs.mkdir(wrongDir, { recursive: true });
@@ -198,6 +198,29 @@ describe("fixDoctor", () => {
     expect(await isSymlinkOrJunction(codexLink)).toBe(true);
     expect(await pathsEqual(codexLink, skillDir)).toBe(true);
     expect(result.after.status).toBe("ok");
+  });
+
+  it("keeps wrong-target links that point outside managed storage", async () => {
+    const home = await makeTempHome();
+    const paths = getPaths(home);
+    const skillDir = path.join(paths.agentsSkillsDir, "demo");
+    const wrongDir = path.join(home, "wrong-target");
+    const codexLink = path.join(home, ".codex", "skills", "demo");
+    await writeSkill(skillDir, "name: Demo");
+    await fs.mkdir(wrongDir, { recursive: true });
+    await createDirLink(wrongDir, codexLink);
+    await rebuildCache(home);
+
+    const result = await fixDoctor(home);
+
+    expect(result.actions).toContainEqual(
+      expect.objectContaining({
+        kind: "replace-link",
+        status: "skipped",
+        path: codexLink,
+      }),
+    );
+    expect(await pathsEqual(codexLink, wrongDir)).toBe(true);
   });
 
   it("does not replace contested agent links", async () => {

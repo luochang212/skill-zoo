@@ -148,7 +148,7 @@ export async function fixDoctor(home: string | undefined, options: { dryRun?: bo
   const before = await runDoctor(home);
   const actions: DoctorFixAction[] = [];
 
-  await planAndApplyLinkFixes(before, actions, dryRun);
+  await planAndApplyLinkFixes(home, before, actions, dryRun);
   await planAndApplyCacheFix(home, before, actions, dryRun);
 
   return {
@@ -418,10 +418,12 @@ function summarizeStatus(checks: DoctorCheck[]): DoctorStatus {
 }
 
 async function planAndApplyLinkFixes(
+  home: string | undefined,
   report: DoctorReport,
   actions: DoctorFixAction[],
   dryRun: boolean,
 ): Promise<void> {
+  const managedRoot = getPaths(home).agentsSkillsDir;
   for (const check of report.checks) {
     if (check.id !== "agent-link" || check.status !== "error" || !check.path || !check.expected) {
       continue;
@@ -443,6 +445,9 @@ async function planAndApplyLinkFixes(
         action.status = "failed";
         action.message = "Cannot replace agent link because the expected target is missing.";
         action.error = `Missing target: ${check.expected}`;
+      } else if (!(await pathStartsWith(check.path, managedRoot))) {
+        action.status = "skipped";
+        action.message = "Skipped agent link that points outside Skill Zoo-managed storage.";
       } else if (!dryRun) {
         await replaceAgentLink(check.path, check.expected);
       }
