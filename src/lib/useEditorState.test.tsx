@@ -81,6 +81,65 @@ describe("useEditorState save revision", () => {
     expect(result.current.dirty).toBe(false);
   });
 
+  it("clears dirty when the draft returns to the loaded content", async () => {
+    vi.mocked(invoke).mockImplementation((cmd) => {
+      if (cmd === "get_installed_skills") return Promise.resolve([mockSkill]);
+      if (cmd === "read_skill_text") return Promise.resolve("# v1");
+      return Promise.resolve(null);
+    });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(() => useEditorState(), { wrapper });
+
+    act(() => result.current.openEditor("skill-1", "/path/to/skill-1", "Test Skill"));
+    await waitFor(() => expect(result.current.localContent).toBe("# v1"));
+
+    act(() => result.current.updateContent("# changed"));
+    expect(result.current.dirty).toBe(true);
+
+    act(() => result.current.updateContent("# v1"));
+    expect(result.current.dirty).toBe(false);
+  });
+
+  it("shows the saved text while the refetch is still pending", async () => {
+    let stored = "# v1";
+    let reads = 0;
+    let releaseRefetch: (() => void) | undefined;
+    vi.mocked(invoke).mockImplementation((cmd, args) => {
+      if (cmd === "get_installed_skills") return Promise.resolve([mockSkill]);
+      if (cmd === "read_skill_text") {
+        reads += 1;
+        if (reads === 1) return Promise.resolve(stored);
+        return new Promise<string>((resolve) => {
+          releaseRefetch = () => resolve(stored);
+        });
+      }
+      if (cmd === "write_skill_text") {
+        stored = (args as { content: string }).content;
+        return Promise.resolve(null);
+      }
+      return Promise.resolve(null);
+    });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(() => useEditorState(), { wrapper });
+
+    act(() => result.current.openEditor("skill-1", "/path/to/skill-1", "Test Skill"));
+    await waitFor(() => expect(result.current.localContent).toBe("# v1"));
+
+    act(() => result.current.updateContent("# v2"));
+    await act(async () => {
+      result.current.save();
+    });
+    await waitFor(() => expect(result.current.savePending).toBe(false));
+
+    expect(result.current.dirty).toBe(false);
+    expect(result.current.localContent).toBe("# v2");
+
+    await act(async () => {
+      releaseRefetch?.();
+      await Promise.resolve();
+    });
+  });
+
   it("confirms a skill switch when auxiliary drafts are unsaved", () => {
     const externalUnsaved = { current: false };
     const { wrapper } = createQueryWrapper();

@@ -78,8 +78,8 @@ export function useEditorState(externalUnsaved?: { current: boolean }) {
   }, [directory, skillId, localContent, dirty, saveMutation, checkpoint, acknowledge]);
 
   const updateContent = useCallback(
-    (newContent: string) => change("SKILL.md", newContent),
-    [change],
+    (newContent: string) => change("SKILL.md", newContent, content ?? ""),
+    [change, content],
   );
 
   return {

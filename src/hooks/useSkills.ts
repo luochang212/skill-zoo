@@ -341,7 +341,10 @@ export function useSaveSkillContent() {
       content: string;
       skillId?: string | null;
     }) => skillsApi.writeSkillText(skillId!, "SKILL.md", content),
-    onSuccess: () => invalidateFor(qc, "saveSkillContent"),
+    onSuccess: (_, { directory, skillId, content }) => {
+      qc.setQueryData(["skills", "content", skillId, directory], content);
+      invalidateFor(qc, "saveSkillContent");
+    },
   });
 }
 
