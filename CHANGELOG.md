@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.7] — 2026-12-13
+
+### Added
+- A Turkish translation of the README is available.
+
+### Changed
+- The tray refreshes skill usage when needed instead of polling every 30 seconds in the background.
+
+### Fixed
+- An unreadable `settings.json` is preserved as `settings.json.corrupt-<timestamp>` before the app starts with defaults, so a damaged file is no longer overwritten in place.
+- Watcher rescan notices are forwarded, so a dropped event stream still triggers a full rebuild instead of leaving the skill list stale.
+- GitHub repository trees marked as truncated are rejected with a clear error instead of hashing partial contents.
+- Disk-full failures are classified as such on every platform rather than only where the OS error number is 28.
+- Removing a skill now holds the same update-exit protection as other update operations, preventing removal from racing an in-flight update.
+- Editing during an in-flight save no longer resets the editor to the saved revision, and reverting to the loaded content clears the dirty state.
+- CLI: `doctor --fix` repairs only agent links inside Skill Zoo-managed storage and skips links that point elsewhere.
+- CLI: npm `skill-zoo@0.5.1` also publishes the archive and restore rollback reporting from 1.3.5.
+
 ## [1.3.6] — 2026-12-03
 
 ### Changed
