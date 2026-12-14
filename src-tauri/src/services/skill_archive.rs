@@ -422,8 +422,6 @@ fn prepare_archive(
         None
     } else if lock.skills.contains_key(&skill.directory) {
         Some(skill.directory.clone())
-    } else if lock.skills.contains_key(&skill.name) {
-        Some(skill.name.clone())
     } else {
         None
     };
@@ -671,6 +669,15 @@ fn prepare_restore(
         &archived_skill.name,
         None,
     )?;
+    if matches!(owner, ArchiveOwner::Store)
+        && archived_skill.lock_entry.is_some()
+        && archived_skill.lock_key.as_ref().is_some_and(|key| {
+            crate::persistence::normalize_path_separators(key)
+                != crate::persistence::normalize_path_separators(&archived_skill.directory)
+        })
+    {
+        return Err("The archived installation record names a different skill directory. The archive was preserved.".into());
+    }
     let archive_dir = ArchiveManifest::archive_skill_dir(&archive_id);
     if !archive_dir.is_dir()
         || is_symlink_or_junction(&archive_dir)
@@ -690,14 +697,37 @@ fn prepare_restore(
             return Err("Archive does not record the original agent home. The archive was preserved; restore its files manually rather than guessing a destination.".into())
         }
     };
-    if restore_path.exists() {
+    let directory = Path::new(&archived_skill.directory);
+    if directory.as_os_str().is_empty()
+        || directory
+            .components()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err("Invalid archived skill directory".into());
+    }
+    let retained = write.imports.imports.get(&archived_skill.original_skill_id);
+    let expected = if let Some(import) = retained {
+        PathBuf::from(&import.source_path)
+    } else {
+        let root = owner.root()?;
+        let target = root.join(directory);
+        if target
+            .ancestors()
+            .skip(1)
+            .take_while(|path| *path != root)
+            .any(is_symlink_or_junction)
+        {
+            return Err("Restore parent is a directory link.".into());
+        }
+        target
+    };
+    if restore_path != expected {
+        return Err("Archived path no longer matches its owner. The archive was preserved.".into());
+    }
+    if restore_path.symlink_metadata().is_ok() {
         return Err(format!("Cannot restore: destination already exists at {}. Move, rename, archive, or remove the existing skill folder before restoring this archived skill.", restore_path.display()));
     }
-    let expected_id = if write
-        .imports
-        .imports
-        .contains_key(&archived_skill.original_skill_id)
-    {
+    let expected_id = if retained.is_some() {
         archived_skill.original_skill_id.clone()
     } else {
         crate::persistence::metadata::canonicalize_legacy_skill_id(
@@ -882,11 +912,7 @@ pub async fn restore_archived_skills(
                     return None;
                 }
                 let lock_entry = item.archived_skill.lock_entry.clone()?;
-                let key = item
-                    .archived_skill
-                    .lock_key
-                    .clone()
-                    .unwrap_or_else(|| item.archived_skill.directory.clone());
+                let key = item.archived_skill.directory.clone();
                 Some((key, lock_entry))
             })
             .collect();
@@ -1735,7 +1761,7 @@ mod tests {
         let entry = SkillService::scan_skill_root(&home, root, agent, None).unwrap();
         let mut entries = vec![entry.clone()];
         if case.coexisting_store {
-            let peer = store.join(&case.directory);
+            let peer = store.join("demo");
             std::fs::create_dir_all(&peer).unwrap();
             std::fs::write(peer.join("SKILL.md"), "# Independent store skill").unwrap();
             entries.push(SkillService::scan_skill_root(&peer, &store, None, None).unwrap());
@@ -1766,10 +1792,8 @@ mod tests {
                 let (state, entry) = archive_fixture(&case);
                 let mut lock = SkillLock::read().unwrap();
                 if case.coexisting_store {
-                    lock.skills.insert(
-                        case.directory.clone(),
-                        test_lock_entry("independent/repo", "sha"),
-                    );
+                    lock.skills
+                        .insert("demo".into(), test_lock_entry("independent/repo", "sha"));
                     lock.write().unwrap();
                 }
                 let lock_before = serde_json::to_value(&lock).unwrap();
@@ -1778,12 +1802,35 @@ mod tests {
                 let flat_before = flat.as_ref().is_some_and(|p| p.symlink_metadata().is_ok());
                 archive_one(&state, entry.id.clone()).unwrap();
                 let id = ArchiveManifest::make_archive_id(&entry.id, &entry.directory);
+                if case.coexisting_store {
+                    assert_eq!(
+                        serde_json::to_value(SkillLock::read().unwrap()).unwrap(),
+                        lock_before
+                    );
+                }
                 if case.historical_lock {
                     let mut manifest = ArchiveManifest::load().unwrap();
                     let record = manifest.skills.get_mut(&id).unwrap();
-                    record.lock_key = Some(case.directory.clone());
+                    record.lock_key = Some("demo".into());
                     record.lock_entry = Some(test_lock_entry("historical/repo", "old"));
                     manifest.save().unwrap();
+                    if case.origin == "ssot" {
+                        let error = restore_one(&state, id.clone()).unwrap_err();
+                        assert!(error.contains("installation record"), "{error}");
+                        assert_eq!(
+                            serde_json::to_value(SkillLock::read().unwrap()).unwrap(),
+                            lock_before
+                        );
+                        assert_eq!(
+                            serde_json::to_value(ArchiveManifest::load().unwrap()).unwrap(),
+                            serde_json::to_value(manifest).unwrap()
+                        );
+                        assert!(!Path::new(entry.home_path.as_ref().unwrap()).exists());
+                        assert!(ArchiveManifest::archive_skill_dir(&id)
+                            .join("SKILL.md")
+                            .is_file());
+                        return;
+                    }
                 }
                 let restored = restore_one(&state, id).unwrap();
                 assert_eq!(restored, entry.id, "{}", case.name);

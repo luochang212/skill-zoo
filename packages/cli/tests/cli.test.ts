@@ -88,6 +88,22 @@ describe("CLI output", () => {
     expect(stderr.toString()).toBe("");
   });
 
+  it("reports unavailable links in restore previews", async () => {
+    const home = await makeTempHome();
+    const source = path.join(getPaths(home).agentsSkillsDir, "demo");
+    const root = path.join(home, ".codex", "skills");
+    await writeSkill(source);
+    await createDirLink(source, path.join(root, "demo"));
+    await archiveSkillRefs(home, ["ssot:demo"]);
+    await fs.rmdir(root);
+    const [id] = Object.keys((await readArchiveManifest(home)).skills);
+    const stdout = new CaptureStream();
+    await runCli(["--home", home, "restore", id!, "--dry-run", "--json"], {
+      stdout, stderr: new CaptureStream(), stdin: process.stdin,
+    });
+    expect(JSON.parse(stdout.toString()).data.skippedAgents).toEqual(["codex"]);
+  });
+
   it("prints JSON envelopes", async () => {
     const home = await makeTempHome();
     const paths = getPaths(home);

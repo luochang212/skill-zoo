@@ -42,6 +42,19 @@ Metadata refresh acquires the desktop metadata write lock before reading disk an
 
 ### Archive identity and provenance
 
+Only SSOT skills use installation records. Use the full relative directory,
+including all parents, when looking up, archiving or restoring a record.
+For example, archiving `group/demo` leaves `demo` intact. If an SSOT archive has an installation record whose explicit `lockKey`
+differs from its directory after separator normalization, refuse both preview
+and restore. Keep the files, manifest and active lock intact for manual recovery.
+A missing key still defaults to the archived directory.
+
+Before moving files, check the recorded destination against the current
+owner's root and relative directory, or the matching retained import's
+source path. Reject a stale home or a linked intermediate directory under
+the owner root. A matching ID elsewhere cannot validate the restored path.
+CLI and WUI restore previews include `skippedAgents` when links are unavailable.
+
 An archive operation targets the selected physical home and ownership, not every
 skill sharing its directory name. The installation lock describes SSOT content:
 new archives of agent-native skills do not capture or remove a same-name SSOT
@@ -86,6 +99,19 @@ This is ordinary error rollback, not crash or power-loss atomicity.
 ## GitHub Source Refs
 
 For GitHub lock entries, `ref` stores an explicit branch only when the user or curated source selected one, for example a `/tree/<branch>` URL. Missing `ref` means the skill follows the repository's default branch. Readers must not treat a missing `ref` as `main`; writers must omit `ref` when the branch is unknown/default rather than guessing.
+
+## Content comparisons
+
+| Evidence | Decision |
+| --- | --- |
+| `hashFingerprint` | Reuse a cached scan when file paths, sizes and timestamps match. |
+| `contentHash` | Suggest duplicates. Scans skip `node_modules`, `.git`, `dist`, `build` and `__pycache__` and may omit unreadable data. |
+| Complete merge comparison | Compare every relative directory and every regular file's SHA-256, including skipped trees. Reject links, special files and read failures. Reuse a unique existing store directory, including nested ones. Reject multiple store destinations. |
+| `skillFolderHash` | Detect local changes against the installed baseline. |
+| `contentDigest` | Detect upstream content changes. |
+| `commitSha` | Identify the source revision and provide the legacy fallback when a remote digest is missing. |
+
+Only the complete merge comparison can authorize replacing original directories with links. It compares names and contents, excluding file attributes, permissions and timestamps.
 
 ## Skill Folder Baseline Hash
 

@@ -107,7 +107,7 @@ describe("archive and restore", () => {
       await writeSkill(selected, "name: demo\ndescription: Selected");
       if (scenario.coexistingStore) {
         await writeSkill(
-          path.join(paths.agentsSkillsDir, scenario.directory),
+          path.join(paths.agentsSkillsDir, "demo"),
           "name: demo\ndescription: Independent",
         );
       }
@@ -122,13 +122,16 @@ describe("archive and restore", () => {
         version: 3,
         skills:
           scenario.coexistingStore || scenario.origin === "ssot"
-            ? { [scenario.directory]: provenance }
+            ? { [scenario.coexistingStore ? "demo" : scenario.directory]: provenance }
             : {},
         dismissed: {},
         futureTop: "preserve",
       });
       await writeJson(paths.metadataFile, { entries: { [id]: { starred: true, isMine: true } } });
-      await rebuildCache(home);
+      const scanned = await rebuildCache(home);
+      if (scenario.coexistingStore) {
+        expect(scanned.find(skill => skill.id === id)?.repoOwner).toBeFalsy();
+      }
       const before = await readLock(home);
 
       const preview = await archiveSkillRefs(home, [id], { dryRun: true });
@@ -145,9 +148,20 @@ describe("archive and restore", () => {
       }
       if (scenario.historicalLock) {
         const manifest = await readArchiveManifest(home);
-        manifest.skills[archiveId]!.lockKey = scenario.directory;
+        manifest.skills[archiveId]!.lockKey = "demo";
         manifest.skills[archiveId]!.lockEntry = { ...provenance, source: "historical/repo" };
         await writeJson(paths.archiveManifestFile, manifest);
+        if (scenario.origin === "ssot") {
+          for (const dryRun of [true, false]) {
+            const result = await restoreArchiveIds(home, [archiveId], { dryRun });
+            expect(result.failed[0]?.error).toContain("installation record");
+            expect(await readLock(home)).toEqual(before);
+            expect(await readArchiveManifest(home)).toEqual(manifest);
+            expect(await pathExists(selected)).toBe(false);
+            expect(await pathExists(path.join(paths.archiveSkillsDir, archiveId, "SKILL.md"))).toBe(true);
+          }
+          return;
+        }
       }
       const restored = await restoreArchiveIds(home, [archiveId]);
       expect(restored.failed).toEqual([]);
@@ -159,6 +173,21 @@ describe("archive and restore", () => {
       expect(await fs.readFile(path.join(selected, "SKILL.md"), "utf8")).toContain("Selected");
     },
   );
+
+  it("refuses a migrated archive even when another home supplies the expected id", async () => {
+    const { home, paths, skillDir, skillId } = await createInstalledSkillFixture();
+    const other = await makeTempHome();
+    const target = getPaths(other);
+    const id = makeArchiveId(skillId, "code-audit");
+    await archiveSkillRefs(home, [skillId]);
+    await fs.rename(paths.appConfigDir, target.appConfigDir);
+    await writeSkill(path.join(target.agentsSkillsDir, "code-audit"));
+    for (const dryRun of [true, false]) {
+      expect((await restoreArchiveIds(other, [id], { dryRun })).failed).toHaveLength(1);
+      expect(await pathExists(skillDir)).toBe(false);
+      expect(await pathExists(path.join(target.archiveSkillsDir, id, "SKILL.md"))).toBe(true);
+    }
+  });
 
   it("dry-runs archive without writing files", async () => {
     const { home, skillDir } = await createInstalledSkillFixture();

@@ -53,6 +53,23 @@ export interface RestoreResult {
   changes: Change[];
 }
 
+export function formatRestoreData(
+  result: Awaited<ReturnType<typeof restoreArchiveIds>>,
+  dryRun: boolean,
+) {
+  if (!dryRun) {
+    return result;
+  }
+
+  return {
+    dryRun: true,
+    skippedAgents: result.skippedAgents,
+    wouldRestore: result.restored,
+    failed: result.failed,
+    changes: result.changes,
+  };
+}
+
 export async function listArchivedSkills(home?: string): Promise<ArchivedSkill[]> {
   const manifest = await readArchiveManifest(home);
   return Object.values(manifest.skills).sort((left, right) => {
@@ -176,7 +193,7 @@ async function planArchive(home: string | undefined, skill: InstalledSkill): Pro
     }
   }
   changes.push({ action: "write", path: getPaths(home).archiveManifestFile });
-  if (skill.origin === "ssot") {
+  if (skill.origin === "ssot" && (await readLock(home)).skills[skill.directory]) {
     changes.push({ action: "write", path: getPaths(home).agentLockFile });
   }
   changes.push({ action: "write", path: getPaths(home).metadataFile });
@@ -207,9 +224,7 @@ async function archiveOne(home: string | undefined, skill: InstalledSkill): Prom
   ]);
   const archiveId = makeArchiveId(skill.id, skill.directory);
   const archiveDir = path.join(paths.archiveSkillsDir, archiveId);
-  const lockKey = skill.origin === "ssot"
-    ? lock.skills[skill.directory] ? skill.directory : lock.skills[skill.name] ? skill.name : null
-    : null;
+  const lockKey = skill.origin === "ssot" && lock.skills[skill.directory] ? skill.directory : null;
   const lockEntryRaw = lockKey ? lock.skills[lockKey] : null;
   const lockEntry = lockEntryRaw ? structuredClone(lockEntryRaw) : null;
   const removedAgents: string[] = [];
@@ -273,6 +288,28 @@ async function planRestore(home: string | undefined, archiveId: string): Promise
   }
 
   const restorePath = getRestorePath(home, archived);
+  if (archived.origin === "ssot" && archived.lockEntry && archived.lockKey != null &&
+      normalizePath(archived.lockKey) !== normalizePath(archived.directory)) {
+    throw new CliError("The archived installation record names a different skill directory. The archive was preserved.");
+  }
+  const retained = (await readExternalImports(home)).imports[archived.originalSkillId];
+  const root = archived.origin === "ssot" ? getPaths(home).agentsSkillsDir
+    : archived.homeAgent && getAgentSkillsDir(home, archived.homeAgent);
+  const parts = normalizePath(archived.directory).split("/");
+  if (parts.some(part => !part || part === "." || part === "..")) {
+    throw new CliError("Invalid archived skill directory.");
+  }
+  const expected = retained?.sourcePath ?? (root && path.join(root, ...parts));
+  if (!expected || path.resolve(expected) !== path.resolve(restorePath)) {
+    throw new CliError("Archived path no longer matches its owner. The archive was preserved.");
+  }
+  if (root && !retained) {
+    let parent = root;
+    for (const part of parts.slice(0, -1)) {
+      parent = path.join(parent, part);
+      if (await isSymlinkOrJunction(parent)) throw new CliError("Restore parent is a directory link.");
+    }
+  }
   if (await pathExists(restorePath)) {
     throw new CliError(`Cannot restore: destination already exists at ${restorePath}`);
   }
@@ -345,14 +382,14 @@ async function restoreOne(home: string | undefined, archiveId: string): Promise<
     const scanned = await scanCacheEntries(home);
     const expectedId =
       canonicalizeLegacySkillId(archived.originalSkillId) ?? archived.originalSkillId;
-    if (!scanned.some((entry) => entry.id === expectedId)) {
+    if (!scanned.some((entry) => entry.id === expectedId && entry.homePath === normalizePath(restorePath))) {
       throw new CliError(
         "Restored home does not match the recorded skill identity. The archive was preserved.",
       );
     }
 
     if (archived.origin === "ssot" && archived.lockEntry) {
-      lock.skills[normalizePath(archived.lockKey ?? archived.directory)] = archived.lockEntry;
+      lock.skills[normalizePath(archived.directory)] = archived.lockEntry;
       await writeLock(home, lock);
     }
 

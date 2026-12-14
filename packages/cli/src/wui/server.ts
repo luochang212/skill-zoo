@@ -6,7 +6,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { archiveSkillRefs, listArchivedSkills, restoreArchiveIds } from "../protocol/archive.js";
+import { archiveSkillRefs, formatRestoreData, listArchivedSkills, restoreArchiveIds } from "../protocol/archive.js";
 import { runConsistency } from "../protocol/consistency.js";
 import { fixDoctor, inspectArchivedSkill, inspectInstalledSkill, runDoctor } from "../protocol/diagnostics.js";
 import { getAllAgentPaths } from "../protocol/paths.js";
@@ -284,9 +284,7 @@ async function handleApi(
     const result = await restoreArchiveIds(context.home, archiveIds, { dryRun: body.dryRun });
     writeJson(response, 200, {
       ok: result.failed.length === 0,
-      data: body.dryRun
-        ? { dryRun: true, wouldRestore: result.restored, failed: result.failed, changes: result.changes }
-        : result,
+      data: formatRestoreData(result, Boolean(body.dryRun)),
       changes: result.changes,
     });
     return;

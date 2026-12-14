@@ -663,6 +663,7 @@ impl SkillService {
         }
     }
 
+    #[cfg(test)]
     fn compute_content_hash(home_path: &str) -> Option<String> {
         let root = std::path::Path::new(home_path);
         let mut files: Vec<std::path::PathBuf> = Vec::new();
@@ -1934,11 +1935,9 @@ impl SkillService {
             .to_string();
         let relative_dir = relative_dir.replace('\\', "/");
 
-        let lock_entry = lock.and_then(|lock| {
-            lock.skills
-                .get(&relative_dir)
-                .or_else(|| lock.skills.get(&dir_name))
-        });
+        let lock_entry = lock
+            .filter(|_| agent_id.is_none())
+            .and_then(|lock| lock.skills.get(&relative_dir));
 
         let (repo_owner, repo_name, source_url) = lock_entry
             .map(|e| e.to_repo_info())
@@ -2593,6 +2592,7 @@ mod tests {
                     assert_eq!(single.origin, concrete.origin);
                     assert_eq!(single.home_agent, concrete.home_agent);
                     assert_eq!(single.repo_owner, concrete.repo_owner);
+                    assert!(concrete.repo_owner.is_none());
                     assert_eq!(single.yaml_name, concrete.yaml_name);
                     assert_eq!(single.content_hash, concrete.content_hash);
                 }

@@ -187,11 +187,11 @@ async function scanDirRecursive(
     const skillMd = path.join(entryPath, "SKILL.md");
     if (await pathExists(skillMd)) {
       const relativeDir = normalizePath(path.relative(scanRoot, entryPath) || entryName);
-      const lockEntry = lock?.skills[relativeDir] ?? lock?.skills[entryName];
+      const isSsot = await pathsEqual(getPaths(home).agentsSkillsDir, scanRoot);
+      const lockEntry = isSsot ? lock?.skills[relativeDir] : undefined;
       const { repoOwner, repoName, sourceUrl } = repoInfoFromLock(lockEntry);
       const parsed = await parseSkillMd(skillMd, entryName);
       const yamlName = parsed.name === entryName ? null : parsed.name;
-      const isSsot = await pathsEqual(getPaths(home).agentsSkillsDir, scanRoot);
       const origin: SkillOrigin = isSsot ? "ssot" : "agent";
       const agentId = isSsot ? undefined : detectAgentForPath(home, scanRoot);
       const id = makeSkillId(origin, relativeDir, agentId);

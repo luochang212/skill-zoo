@@ -2,7 +2,7 @@ import { acquireAgentLease } from "./protocol/agent-transaction.js";
 import { Command, Option } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as defaultStdin, stdout as defaultStdout } from "node:process";
-import { archiveSkillRefs, listArchivedSkills, restoreArchiveIds } from "./protocol/archive.js";
+import { archiveSkillRefs, formatRestoreData, listArchivedSkills, restoreArchiveIds } from "./protocol/archive.js";
 import { runConsistency, type ConsistencyIssueKind, type ConsistencyReport } from "./protocol/consistency.js";
 import { readArchivedSkillMd, readInstalledSkillMd } from "./protocol/content.js";
 import {
@@ -923,22 +923,6 @@ function formatArchiveData(
   return {
     dryRun: true,
     wouldArchive: result.archived,
-    failed: result.failed,
-    changes: result.changes,
-  };
-}
-
-function formatRestoreData(
-  result: Awaited<ReturnType<typeof restoreArchiveIds>>,
-  dryRun: boolean,
-) {
-  if (!dryRun) {
-    return result;
-  }
-
-  return {
-    dryRun: true,
-    wouldRestore: result.restored,
     failed: result.failed,
     changes: result.changes,
   };
