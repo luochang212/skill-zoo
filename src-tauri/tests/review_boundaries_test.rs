@@ -7,6 +7,39 @@ use skill_zoo_lib::store::AppState;
 use std::{collections::HashMap, sync::RwLock};
 
 #[test]
+fn desktop_and_cli_agree_on_builtin_agent_paths() {
+    let home = tempfile::tempdir().unwrap();
+    let result = std::process::Command::new("bun")
+        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/cli/src/index.ts"))
+        .arg("--home")
+        .arg(home.path())
+        .args(["paths", "--json"])
+        .output();
+    if matches!(&result, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return;
+    }
+    let output = result.unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let paths = json["data"].as_array().unwrap();
+    assert_eq!(paths.len(), config::AGENTS.len() + 1);
+    config::with_test_home(home.path(), || {
+        for agent in config::AGENTS.iter() {
+            let row = paths.iter().find(|row| row["agent"] == agent.id).unwrap();
+            assert_eq!(row["label"], agent.label);
+            assert_eq!(
+                std::path::Path::new(row["path"].as_str().unwrap()),
+                config::agent_skills_dir(agent).unwrap()
+            );
+        }
+    });
+}
+
+#[test]
 fn test_lock_roundtrip_preserves_unknown_fields() {
     let lock: SkillLock = serde_json::from_value(serde_json::json!({"version":3,"skills":{"demo":{"source":"owner/repo","futureOptional":"keep-me"}},"dismissed":{},"futureTop":"keep-me"})).unwrap();
     let output = serde_json::to_value(lock).unwrap();

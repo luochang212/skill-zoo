@@ -29,6 +29,8 @@ export const AGENTS: AgentConfig[] = [
   { id: "kimi-code", label: "Kimi Code", skillsSubdir: ".kimi-code" },
   { id: "dsh", label: "DeepSeek Harness", skillsSubdir: ".dsh" },
   { id: "zcode", label: "ZCode", skillsSubdir: ".zcode" },
+  { id: "minimax-code", label: "MiniMax Code", skillsSubdir: ".minimax" },
+  { id: "doubao-work", label: "豆包工作", skillsSubdir: "DoubaoWork" },
 ];
 
 export const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "__pycache__"]);

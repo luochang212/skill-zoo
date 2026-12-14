@@ -298,6 +298,20 @@ pub static AGENTS: LazyLock<Vec<AgentConfig>> = LazyLock::new(|| {
             skills_dir: None,
             has_usage_tracking: false,
         },
+        AgentConfig {
+            id: "minimax-code".into(),
+            label: "MiniMax Code".into(),
+            skills_subdir: ".minimax".into(),
+            skills_dir: None,
+            has_usage_tracking: false,
+        },
+        AgentConfig {
+            id: "doubao-work".into(),
+            label: "豆包工作".into(),
+            skills_subdir: "DoubaoWork".into(),
+            skills_dir: None,
+            has_usage_tracking: false,
+        },
     ]
 });
 
@@ -324,6 +338,8 @@ pub fn default_visibility(agent_id: &str) -> bool {
             | "kimi-code"
             | "dsh"
             | "zcode"
+            | "minimax-code"
+            | "doubao-work"
     )
 }
 

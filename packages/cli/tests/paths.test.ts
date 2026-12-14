@@ -14,5 +14,7 @@ describe("paths", () => {
     expect(paths.externalImportsFile).toBe(path.join(home, ".skill-zoo", "imports.json"));
     expect(getAgentSkillsDir(home, "codex")).toBe(path.join(home, ".codex", "skills"));
     expect(getAgentSkillsDir(home, "claude-code")).toBe(path.join(home, ".claude", "skills"));
+    expect(getAgentSkillsDir(home, "minimax-code")).toBe(path.join(home, ".minimax", "skills"));
+    expect(getAgentSkillsDir(home, "doubao-work")).toBe(path.join(home, "DoubaoWork", "skills"));
   });
 });
