@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.4.0] — 2026-12-14
+
+### Added
+- MiniMax Code and 豆包工作 (Doubao Work) are now built-in agents. Enable them in Settings to manage skills in `~/.minimax/skills/` and `~/DoubaoWork/skills/`.
+- Click the `+N` badge in skill details to configure agents, or hover to see the remaining names. Read-only views show all visible linked agents.
+
+### Changed
+- Duplicate scans suggest candidates. Before merging, Skill Zoo checks the entire directory tree, including build output and hidden directories. It keeps the originals if files differ, cannot be read, or include links or special files.
+- Inactive translation sessions expire after 24 hours. Background translations keep their session until they finish.
+- Merge prompts explain which copies will be removed. The Chinese website now uses localized accessibility labels.
+
+### Fixed
+- Archiving or removing a nested skill no longer takes the installation record of a same-named skill elsewhere. Agent-local skills no longer inherit a matching library skill's GitHub source.
+- Restore now checks the destination against the current owner. If an older archive points to a different home or contains an installation record for another directory, Skill Zoo preserves the archive for manual recovery. CLI and Web UI previews also report unavailable agent links.
+- Merging into an existing nested library skill reuses its directory. If multiple library directories match, Skill Zoo leaves them untouched.
+- The app offers to restart only after the update finishes installing.
+
 ## [1.3.7] — 2026-12-13
 
 ### Added
