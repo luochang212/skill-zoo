@@ -186,10 +186,11 @@ export function SkillHero({
   const visibleAgentOrder = useVisibleAgentOrder();
   const { namespace, name } = parseSkillName(skill.name);
   const linkedAgents = getVisibleLinkedAgents(skill.apps, visibleAgentOrder);
-  const visibleAgents = linkedAgents.slice(0, 3);
+  const AgentBadge = onConfigure ? "button" : "span";
+  const visibleAgents = onConfigure ? linkedAgents.slice(0, 3) : linkedAgents;
   const canUpdate = skill.origin === "ssot" && !!(skill.repoOwner && skill.repoName);
   const canAudit = !!(skill.repoOwner && skill.repoName && skill.directory);
-  const overflowCount = linkedAgents.length - visibleAgents.length;
+  const overflowAgents = linkedAgents.slice(visibleAgents.length);
 
   return (
     <div className="px-5 pt-4 pb-2">
@@ -210,12 +211,14 @@ export function SkillHero({
               {visibleAgents.map((agent) => {
                 const color = getAgentColor(agent, agentConfigs);
                 return (
-                  <button
+                  <AgentBadge
                     key={agent}
-                    type="button"
+                    type={onConfigure ? "button" : undefined}
                     onClick={onConfigure}
                     className={cn(
-                      "px-2.5 py-1 h-6 text-[11px] rounded-lg font-medium cursor-pointer hover:ring-1 hover:ring-border transition-shadow",
+                      "px-2.5 py-1 h-6 text-[11px] rounded-lg font-medium",
+                      onConfigure &&
+                        "cursor-pointer hover:ring-1 hover:ring-border transition-shadow",
                       color.bg,
                       color.text,
                       color.darkBg,
@@ -223,13 +226,21 @@ export function SkillHero({
                     )}
                   >
                     {getAgentLabel(agent, agentConfigs)}
-                  </button>
+                  </AgentBadge>
                 );
               })}
-              {overflowCount > 0 && (
-                <span className="px-2.5 py-1 h-6 text-[11px] rounded-lg text-muted-foreground font-medium bg-muted">
-                  +{overflowCount}
-                </span>
+              {overflowAgents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onConfigure}
+                  title={overflowAgents
+                    .map((agent) => getAgentLabel(agent, agentConfigs))
+                    .join(", ")}
+                  aria-label={`+${overflowAgents.length} · ${t("skillHero.configureAgents")}`}
+                  className="px-2.5 py-1 h-6 text-[11px] rounded-lg text-muted-foreground font-medium bg-muted cursor-pointer hover:text-foreground hover:ring-1 hover:ring-border transition-colors"
+                >
+                  +{overflowAgents.length}
+                </button>
               )}
             </div>
           )}
