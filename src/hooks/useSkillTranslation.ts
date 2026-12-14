@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryObserver, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
@@ -8,6 +8,8 @@ import {
   type TranslationCacheRequest,
 } from "@/lib/api/translation";
 import { translationErrorCode } from "@/lib/translation";
+
+const sessionLifetime = 24 * 60 * 60 * 1000;
 
 type Input = Omit<TranslationRequest, "taskId" | "force">;
 type Status = "idle" | "streaming" | "completed" | "failed" | "cancelled";
@@ -113,7 +115,7 @@ export function useSkillTranslation(
       if (!text) return false;
       setSelectedView(selectionKey);
       const query = client.getQueryCache().find({ queryKey: key, exact: true });
-      query?.setOptions({ ...query.options, gcTime: Infinity });
+      query?.setOptions({ ...query.options, gcTime: sessionLifetime });
       setView((v) => ({
         ...v,
         status: "completed",
@@ -147,9 +149,12 @@ export function useSkillTranslation(
       if (old.task && !force) return;
       cancelTask();
       setSelectedView(selectionKey);
-      const query = client.getQueryCache().find({ queryKey: key, exact: true });
-      query?.setOptions({ ...query.options, gcTime: Infinity });
       const id = crypto.randomUUID();
+      const release = new QueryObserver(client, {
+        queryKey: key,
+        queryFn: skipToken,
+        gcTime: sessionLifetime,
+      }).subscribe(() => {});
       const previous = old.task ? old.task.previous : old.text;
       setView((v) => ({
         ...v,
@@ -206,6 +211,8 @@ export function useSkillTranslation(
       } catch (error) {
         fail(translationErrorCode(error));
         void translationApi.cancel(id).catch(() => {});
+      } finally {
+        release();
       }
     },
     [input, getView, setView, cancelTask, client, key, selectionKey, skillName, t],
@@ -223,7 +230,7 @@ export function useSkillTranslation(
     toggle: () => {
       setSelectedView(selectionKey);
       const query = client.getQueryCache().find({ queryKey: key, exact: true });
-      query?.setOptions({ ...query.options, gcTime: Infinity });
+      query?.setOptions({ ...query.options, gcTime: sessionLifetime });
       setView((v) => ({
         ...v,
         cacheVersion: v.cacheVersion + 1,

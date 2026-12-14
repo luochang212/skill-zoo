@@ -38,6 +38,24 @@ beforeEach(() => {
   });
 });
 describe("manual translation lifecycle", () => {
+  it("releases inactive translated documents after the session expires", async () => {
+    const { wrapper: localWrapper, queryClient } = createQueryWrapper();
+    const hook = renderHook(() => useSkillTranslation(input), { wrapper: localWrapper });
+    vi.mocked(translationApi.cached).mockResolvedValue("# 你好");
+    await act(async () => {
+      await hook.result.current.showCached();
+    });
+    vi.useFakeTimers();
+    try {
+      hook.unmount();
+      expect(queryClient.getQueryCache().getAll()).toHaveLength(1);
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["quotaExceeded", "rateLimit", "authentication", "timeout", "unknownFailure"])(
     "shows a concise localized reason for %s without echoing unknown errors",
     async (code) => {
@@ -579,9 +597,14 @@ describe("manual translation lifecycle", () => {
     });
     await waitFor(() => expect(translationApi.translate).toHaveBeenCalledOnce());
     await act(() => send({ type: "preview", taskId: id, text: "partial" }));
-    hook.unmount();
+    vi.useFakeTimers();
+    try {
+      hook.unmount();
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+    } finally {
+      vi.useRealTimers();
+    }
     await act(async () => {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
       send({ type: "completed", taskId: id, text: "finished away" });
       finish();
     });
