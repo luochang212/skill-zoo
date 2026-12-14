@@ -1,3 +1,10 @@
+---
+import { useTranslations, type Lang } from '../i18n/ui';
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = useTranslations(lang);
+---
+
 <nav class="top-nav" id="top-nav">
   <div class="top-nav-inner">
     <a href="#" class="top-nav-brand">Skill Zoo</a>
@@ -24,7 +31,7 @@
     <button
       class="top-nav-toggle"
       id="nav-toggle"
-      aria-label="Menu"
+      aria-label={t("menu-label")}
       aria-expanded="false"
     >
       <span></span><span></span><span></span>

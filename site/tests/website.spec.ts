@@ -28,6 +28,8 @@ for (const [route, lang, title] of [[base, 'en', 'Feature System'], [base + 'zh/
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Skill/);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://www.luochang.ink${route}`);
     await expect(page.locator('link[hreflang="zh-CN"]')).toHaveAttribute('href', 'https://www.luochang.ink/skill-zoo/zh/');
+    await expect(page.locator('#nav-toggle')).toHaveAttribute('aria-label', lang === 'en' ? 'Menu' : '菜单');
+    await expect(page.locator('#modal-close')).toHaveAttribute('aria-label', lang === 'en' ? 'Close' : '关闭');
     await context.close();
   });
 

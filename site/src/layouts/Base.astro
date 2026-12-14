@@ -54,9 +54,9 @@ const imageUrl = new URL(basePath + 'screenshots/screenshot-1.webp', Astro.site)
     <link rel="icon" type="image/png" href={basePath + 'favicon.png'} />
   </head>
   <body>
-    <Nav />
+    <Nav lang={lang} />
     <slot />
-    <Footer />
+    <Footer lang={lang} />
     <InstallModal lang={lang} />
     <script>
       import '../scripts/page.js';

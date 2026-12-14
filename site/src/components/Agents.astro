@@ -18,7 +18,7 @@ const t = useTranslations(lang);
     >{t("agents-lead")}</p>
 
     <div class="agent-showcase" data-reveal style="--r-delay: 240ms">
-      <div class="agent-grid" aria-label="Supported coding agents">
+      <div class="agent-grid" aria-label={t("agents-label")}>
         <div class="agent-card">
           <span class="agent-icon">
             <img src={basePath + "agent-icons/claude-code.png"} alt="" width="32" height="32" loading="lazy" decoding="async" />

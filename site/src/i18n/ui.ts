@@ -3,6 +3,10 @@ import { basePath } from '../lib/paths';
 export type Lang = 'en' | 'zh';
 
 export const messages = {
+  "menu-label": { "zh": "菜单", "en": "Menu" },
+  "close-label": { "zh": "关闭", "en": "Close" },
+  "agents-label": { "zh": "支持的编程助手", "en": "Supported coding agents" },
+  "atlas-label": { "zh": "架构决策图谱", "en": "Decision atlas" },
   "hero-subtitle": {
     "zh": "为 AI 编程助手打造的 Skill 桌面管理工具",
     "en": "Desktop skill manager for AI coding assistants"

@@ -7,7 +7,7 @@ const t = useTranslations(lang);
 
 <div class="modal-overlay" id="install-modal" hidden>
   <div class="modal-card">
-    <button class="modal-close" id="modal-close" aria-label="Close">
+    <button class="modal-close" id="modal-close" aria-label={t("close-label")}>
       &times;
     </button>
     <h2 class="modal-title" data-i18n="install-title">{t("install-title")}</h2>
