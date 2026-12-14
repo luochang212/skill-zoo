@@ -80,6 +80,25 @@ describe("useAppUpdater", () => {
     expect(check).not.toHaveBeenCalled();
   });
 
+  it("waits for installation after the download finishes", async () => {
+    let fail!: () => void;
+    vi.mocked(check).mockResolvedValue(
+      createUpdate(
+        (notify) =>
+          new Promise((_, reject) => {
+            fail = reject;
+            notify?.({ event: "Finished" });
+          }),
+      ),
+    );
+    renderProbe();
+    await screen.findByText("idle");
+    await userEvent.click(screen.getByRole("button", { name: /check/i }));
+    expect(screen.getByText("downloading")).toBeInTheDocument();
+    fail();
+    await screen.findByText("error");
+  });
+
   it("ignores repeated check requests while a download is running", async () => {
     const user = userEvent.setup();
     const downloadAndInstall = vi.fn<Update["downloadAndInstall"]>(() => new Promise(() => {}));

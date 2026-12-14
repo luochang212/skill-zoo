@@ -161,13 +161,8 @@ export function AppUpdaterProvider({ children }: { children: ReactNode }) {
 
       try {
         await current.downloadAndInstall((event) => {
-          switch (event.event) {
-            case "Progress":
-              setDownloadedBytes((prev) => prev + event.data.chunkLength);
-              break;
-            case "Finished":
-              setStatus("readyToRestart");
-              break;
+          if (event.event === "Progress") {
+            setDownloadedBytes((prev) => prev + event.data.chunkLength);
           }
         });
         if (gen !== requestGenRef.current) return;
