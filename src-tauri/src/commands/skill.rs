@@ -1445,16 +1445,7 @@ async fn remove_skills_impl(
     if !ssot.is_empty() {
         if let Err(e) = SkillLock::update(|lock| {
             for skill in &ssot {
-                let key = if lock.skills.contains_key(&skill.directory) {
-                    Some(skill.directory.clone())
-                } else if lock.skills.contains_key(&skill.name) {
-                    Some(skill.name.clone())
-                } else {
-                    None
-                };
-                if let Some(key) = key {
-                    lock.skills.remove(&key);
-                }
+                lock.skills.remove(&skill.directory);
             }
             Ok::<(), AppError>(())
         }) {
@@ -2803,6 +2794,68 @@ mod tests {
             assert_eq!(result.removed, vec!["agent:codex:demo"]);
             assert!(ssot_home.exists());
             assert!(!agent_home.exists());
+            drop(
+                crate::persistence::agent_transaction::AgentLease::acquire(
+                    &config::get_app_config_dir(),
+                )
+                .unwrap(),
+            );
+        });
+    }
+
+    #[test]
+    fn removing_nested_store_skill_keeps_unrelated_leaf_named_lock() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        config::with_test_home(tmp.path(), || {
+            let store = config::get_agents_skills_dir();
+            let flat = store.join("demo");
+            let nested = store.join("group/demo");
+            for path in [&flat, &nested] {
+                std::fs::create_dir_all(path).expect("create skill");
+                std::fs::write(path.join("SKILL.md"), "# Demo").expect("write skill");
+            }
+            let mut lock = SkillLock::read().unwrap();
+            lock.skills
+                .insert("demo".into(), test_lock_entry("owner/repo", "sha"));
+            lock.write().unwrap();
+            let nested_entry = SkillCacheEntry {
+                id: "ssot:group/demo".into(),
+                name: "demo".into(),
+                yaml_name: None,
+                description: None,
+                directory: "group/demo".into(),
+                repo_owner: None,
+                repo_name: None,
+                source_url: None,
+                origin: "ssot".into(),
+                home_path: Some(nested.to_string_lossy().into_owned()),
+                content_hash: None,
+                hash_fingerprint: None,
+                home_agent: None,
+                plugin_source: None,
+                apps: Default::default(),
+                installed_at: 0,
+                updated_at: 0,
+            };
+            let state = AppState::new(
+                SkillCache::from_entries(vec![nested_entry]),
+                crate::persistence::MetadataStore {
+                    entries: Default::default(),
+                },
+                crate::persistence::Settings {
+                    values: Default::default(),
+                },
+            );
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(remove_skills_impl(&state, vec!["ssot:group/demo".into()]))
+                .expect("remove nested skill");
+            assert!(result.failed.is_empty());
+            assert!(!nested.exists());
+            assert!(flat.exists());
+            assert!(SkillLock::read().unwrap().skills.contains_key("demo"));
             drop(
                 crate::persistence::agent_transaction::AgentLease::acquire(
                     &config::get_app_config_dir(),
