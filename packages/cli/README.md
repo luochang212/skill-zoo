@@ -76,9 +76,9 @@ Run `archive` and `restore` with `--dry-run` first. In non-interactive shells, w
 
 `doctor fix` repairs only low-risk health issues: stale skill cache and invalid symlinks that should point at an existing Skill Zoo skill. It never moves or deletes real skill directories.
 
-`consistency` reports app-aligned skill consistency issues for agents to inspect: duplicate same-content skills, conflicting same-name skills, and `SKILL.md` frontmatter names that differ from directory names. Consistency warnings do not fail automation by default.
+`consistency` reports app-aligned skill consistency issues for agents to inspect: potential duplicates with matching scan hashes, conflicting same-name skills, and `SKILL.md` frontmatter names that differ from directory names. Consistency warnings do not fail automation by default.
 
-External imports do not participate in consistency issues. Identical duplicates require matching content hashes for every copy; an unavailable hash is treated conservatively as a conflict. The CLI continues scanning all registered agent roots independently of desktop display preferences.
+External imports do not participate in consistency issues. Duplicate candidates require matching scan hashes for every copy. An unavailable hash counts as a conflict. Scans omit directories such as `dist` and `build`. Compare the full directories before deleting a copy. The CLI continues scanning all registered agent roots independently of desktop display preferences.
 
 The CLI does not directly notify a running desktop app. The desktop app watches local Skill Zoo state and should usually refresh after CLI changes; if the GUI still looks stale, run `skill-zoo refresh` or refresh/restart the app.
 

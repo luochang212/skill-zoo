@@ -107,10 +107,14 @@ impl SkillService {
             .ok_or_else(|| AppError::NotFound(format!("No home path for skill: {skill_name}")))?;
 
         let ssot_dir = config::get_agents_skills_dir();
-        let dest_dir = ssot_dir.join(skill_name);
-
-        let expected_hash = Self::compute_content_hash(source_path)
-            .ok_or_else(|| AppError::BadRequest("Cannot verify merge source".into()))?;
+        let mut stores = entries.iter().filter(|entry| entry.origin == "ssot");
+        let dest_dir = ssot_dir.join(stores.next().map_or(skill_name, |entry| &entry.directory));
+        if stores.next().is_some() {
+            return Err(AppError::BadRequest(
+                "Multiple store directories share this name. Originals were preserved.".into(),
+            ));
+        }
+        let mut expected = None;
         for entry in &entries {
             let home = entry
                 .home_path
@@ -149,14 +153,15 @@ impl SkillService {
                     "Merge source no longer matches its recorded ownership".into(),
                 ));
             }
-            Self::ensure_merge_source_has_no_links(std::path::Path::new(home))?;
-            if !std::path::Path::new(home).join("SKILL.md").is_file()
-                || Self::compute_content_hash(home).as_ref() != Some(&expected_hash)
+            let tree = Self::merge_tree(Path::new(home))?;
+            if !Path::new(home).join("SKILL.md").is_file()
+                || expected.as_ref().is_some_and(|first| first != &tree)
             {
                 return Err(AppError::BadRequest(
-                    "Merge sources changed; refresh and retry".into(),
+                    "Skill directories differ. Compare all files before merging.".into(),
                 ));
             }
+            expected = Some(tree);
         }
         if std::fs::symlink_metadata(&dest_dir).is_ok()
             && (!entries.iter().any(|e| {
@@ -181,8 +186,7 @@ impl SkillService {
                 return Err(error);
             }
         }
-        if Self::compute_content_hash(&dest_dir.to_string_lossy()).as_ref() != Some(&expected_hash)
-        {
+        if Self::merge_tree(&dest_dir).ok() != expected {
             if created_dest {
                 let _ = std::fs::remove_dir_all(&dest_dir);
             }
@@ -297,20 +301,40 @@ impl SkillService {
         Ok(())
     }
 
-    fn ensure_merge_source_has_no_links(path: &std::path::Path) -> Result<(), AppError> {
-        if is_symlink_or_junction(path) {
-            return Err(AppError::BadRequest(
-                "Cannot merge skills containing symbolic links; originals were preserved".into(),
-            ));
-        }
-        for entry in std::fs::read_dir(path).map_err(|e| crate::error::io(path, e))? {
-            let entry = entry.map_err(|e| crate::error::io(path, e))?;
-            let child = entry.path();
-            if is_symlink_or_junction(&child) || child.is_dir() {
-                Self::ensure_merge_source_has_no_links(&child)?;
+    fn merge_tree(root: &Path) -> Result<HashMap<PathBuf, Option<[u8; 32]>>, AppError> {
+        use sha2::{Digest, Sha256};
+        use std::io::Read;
+
+        let mut tree = HashMap::new();
+        let mut pending = vec![PathBuf::new()];
+        let mut buffer = [0u8; 8192];
+        while let Some(relative) = pending.pop() {
+            let path = root.join(&relative);
+            let kind = std::fs::symlink_metadata(&path)?.file_type();
+            if is_symlink_or_junction(&path) || !(kind.is_dir() || kind.is_file()) {
+                return Err(AppError::BadRequest(
+                    "Cannot merge skills containing symbolic links or special files; originals were preserved".into(),
+                ));
+            }
+            if kind.is_dir() {
+                for entry in std::fs::read_dir(&path)? {
+                    pending.push(relative.join(entry?.file_name()));
+                }
+                tree.insert(relative, None);
+            } else {
+                let mut file = std::fs::File::open(&path)?;
+                let mut hash = Sha256::new();
+                loop {
+                    let count = file.read(&mut buffer)?;
+                    if count == 0 {
+                        break;
+                    }
+                    hash.update(&buffer[..count]);
+                }
+                tree.insert(relative, Some(hash.finalize().into()));
             }
         }
-        Ok(())
+        Ok(tree)
     }
 
     fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), AppError> {

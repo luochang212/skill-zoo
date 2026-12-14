@@ -48,6 +48,50 @@ fn test_lock_roundtrip_preserves_unknown_fields() {
 }
 
 #[test]
+fn merge_checks_ignored_files_and_reuses_nested_store() {
+    let tmp = tempfile::tempdir().unwrap();
+    config::with_test_home(tmp.path(), || {
+        let store = config::get_agents_skills_dir();
+        let codex = config::get_agent_skills_dir("codex").unwrap();
+        let nested = store.join("group/demo");
+        let native = codex.join("demo");
+        for path in [&nested, &native] {
+            std::fs::create_dir_all(path.join("dist")).unwrap();
+            std::fs::write(path.join("SKILL.md"), "# demo").unwrap();
+            std::fs::write(path.join("dist/main.js"), "A").unwrap();
+        }
+        std::fs::write(native.join("dist/main.js"), "B").unwrap();
+        let cache = RwLock::new(SkillCache::from_entries(vec![
+            SkillService::scan_skill_root(&nested, &store, None, None).unwrap(),
+            SkillService::scan_skill_root(&native, &codex, Some("codex"), None).unwrap(),
+        ]));
+        let metadata = RwLock::new(MetadataStore {
+            entries: HashMap::new(),
+        });
+        let merge = || {
+            SkillService::merge_duplicates_to_ssot(
+                "demo",
+                &cache,
+                &metadata,
+                &make_visible_agents(&["codex"]),
+            )
+        };
+        assert!(merge().is_err());
+        assert_eq!(
+            std::fs::read_to_string(native.join("dist/main.js")).unwrap(),
+            "B"
+        );
+        std::fs::write(native.join("dist/main.js"), "A").unwrap();
+        merge().unwrap();
+        assert!(!store.join("demo").exists());
+        assert_eq!(
+            native.canonicalize().unwrap(),
+            nested.canonicalize().unwrap()
+        );
+    });
+}
+
+#[test]
 fn test_merge_existing_ssot_preserves_metadata() {
     let tmp = tempfile::tempdir().unwrap();
     config::with_test_home(tmp.path(), || {

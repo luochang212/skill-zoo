@@ -73,10 +73,10 @@ function findDuplicateAndConflictIssues(skills: InstalledSkill[]): ConsistencyIs
       status: "warn",
       name,
       message: sameContent
-        ? `Duplicate skill copies share the same content: ${name}`
+        ? `Scanned files match for these skill copies: ${name}`
         : `Skill copies with the same name have different content: ${name}`,
       recommendation: sameContent
-        ? "Merge these copies into the Skill Zoo store when you are ready to canonicalize them."
+        ? "Compare all files, including skipped directories, before merging these copies."
         : "Compare the skill copies and choose or merge the canonical content before replacing any directory.",
       skills: group.map(toConsistencySkillRef),
     });

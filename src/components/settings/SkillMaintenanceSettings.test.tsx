@@ -696,7 +696,9 @@ describe("SkillMaintenanceSettings", () => {
   it("shows non-SSOT skills but leaves plugin discovery off by default", async () => {
     renderSettings();
 
-    expect(await screen.findByRole("switch", { name: "Show non-SSOT skills" })).toBeChecked();
+    expect(
+      await screen.findByRole("switch", { name: "Show skills outside the library" }),
+    ).toBeChecked();
     expect(screen.getByRole("switch", { name: "Show plugin skills" })).not.toBeChecked();
   });
 
@@ -817,7 +819,9 @@ describe("SkillMaintenanceSettings", () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.click(await screen.findByRole("switch", { name: "Show non-SSOT skills" }));
+    await user.click(
+      await screen.findByRole("switch", { name: "Show skills outside the library" }),
+    );
 
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("update_setting", {
