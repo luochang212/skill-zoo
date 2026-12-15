@@ -299,6 +299,9 @@
   "skillInfo": {
     "repository": "仓库",
     "origin": "安装源",
+    "location": "绝对路径",
+    "pathCopied": "已复制路径",
+    "pathCopyFailed": "复制路径失败",
     "installed": "安装时间",
     "updated": "更新时间",
     "imported": "导入",

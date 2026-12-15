@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { toast } from "sonner";
 import { StarButton } from "@/components/skills/StarButton";
 import { SkillAuditCard } from "@/components/skills/SkillAuditCard";
 import { BackButton } from "@/components/ui/BackButton";
@@ -9,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAgentConfigs, getAgentColor, getAgentLabel } from "@/lib/agents";
 import { useVisibleAgentOrder } from "@/hooks/useSettings";
 import { formatRelativeDate } from "@/lib/date";
+import { settingsApi } from "@/lib/api/settings";
 
 import { cn } from "@/lib/utils";
 import type { InstalledSkill } from "@/types/skills";
@@ -21,6 +23,7 @@ import {
   CircleArrowUp,
   FolderOpen,
   CircleEllipsis,
+  Copy,
 } from "lucide-react";
 
 function getVisibleLinkedAgents(apps: Record<string, boolean>, visibleAgentOrder: string[]) {
@@ -71,6 +74,15 @@ function SkillInfoPopover({ skill }: { skill: InstalledSkill }) {
     };
   }, []);
 
+  const copyHomePath = useCallback(() => {
+    const homePath = skill.homePath;
+    if (!homePath) return;
+    settingsApi
+      .copyTextToClipboard(homePath)
+      .then(() => toast.success(t("skillInfo.pathCopied")))
+      .catch(() => toast.error(t("skillInfo.pathCopyFailed")));
+  }, [skill.homePath, t]);
+
   return (
     <div ref={containerRef} className="relative inline-flex items-center shrink-0">
       <button
@@ -114,6 +126,25 @@ function SkillInfoPopover({ skill }: { skill: InstalledSkill }) {
                   : t("skillInfo.local")}
             </span>
           </div>
+
+          {skill.homePath && (
+            <button
+              type="button"
+              title={skill.homePath}
+              onClick={copyHomePath}
+              className="flex w-full items-center justify-between gap-x-4 text-foreground cursor-pointer"
+            >
+              <span className="text-[10px] text-muted-foreground uppercase tracking-wide shrink-0">
+                {t("skillInfo.location")}
+              </span>
+              <span className="group relative min-w-0 flex-1">
+                <span className="flex flex-row-reverse overflow-hidden transition-colors group-hover:text-primary [-webkit-mask-image:linear-gradient(to_right,transparent,black_24px)] [mask-image:linear-gradient(to_right,transparent,black_24px)]">
+                  <span className="whitespace-nowrap font-mono">{skill.homePath}</span>
+                </span>
+                <Copy className="absolute right-0 top-1/2 -translate-y-1/2 box-content h-3 w-3 rounded-sm bg-popover p-0.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100" />
+              </span>
+            </button>
+          )}
 
           <div className="flex items-center justify-between gap-3">
             <span className="text-[10px] text-muted-foreground uppercase tracking-wide shrink-0">

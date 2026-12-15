@@ -1,8 +1,10 @@
 import "@/i18n";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { SkillHero } from "./SkillHero";
+import { settingsApi } from "@/lib/api/settings";
 import type { InstalledSkill } from "@/types/skills";
 
 vi.mock("@/lib/agents", () => ({
@@ -40,6 +42,10 @@ function skill(overrides: Partial<InstalledSkill>): InstalledSkill {
 }
 
 describe("SkillHero", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const linked = skill({
     apps: { "claude-code": true, Cursor: true, Pi: true, Hermes: true, Gemini: true, codex: true },
   });
@@ -65,5 +71,41 @@ describe("SkillHero", () => {
 
     expect(screen.getByRole("button", { name: "Claude Code" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Codex" })).not.toBeInTheDocument();
+  });
+
+  it("copies the skill home path from the info popover", async () => {
+    vi.useFakeTimers();
+    const homePath = "/Users/alex/.agents/skills/shared-skill";
+    const copy = vi.spyOn(settingsApi, "copyTextToClipboard").mockResolvedValue(undefined);
+    const success = vi.spyOn(toast, "success");
+
+    render(<SkillHero skill={skill({ homePath })} />);
+    const info = screen
+      .getAllByRole("button")
+      .find((button) => button.querySelector(".lucide-circle-ellipsis"))!;
+    fireEvent.mouseEnter(info);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+
+    expect(screen.getByText(homePath)).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle(homePath));
+    await act(async () => {});
+    expect(copy).toHaveBeenCalledWith(homePath);
+    expect(success).toHaveBeenCalledWith("Path copied");
+  });
+
+  it("omits the location row when the skill has no home path", async () => {
+    vi.useFakeTimers();
+    render(<SkillHero skill={skill({})} />);
+    const info = screen
+      .getAllByRole("button")
+      .find((button) => button.querySelector(".lucide-circle-ellipsis"))!;
+    fireEvent.mouseEnter(info);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+
+    expect(screen.queryByText("Absolute Path")).not.toBeInTheDocument();
   });
 });

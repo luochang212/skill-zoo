@@ -299,6 +299,9 @@
   "skillInfo": {
     "repository": "Repository",
     "origin": "Source",
+    "location": "Absolute Path",
+    "pathCopied": "Path copied",
+    "pathCopyFailed": "Could not copy path",
     "installed": "Installed",
     "updated": "Updated",
     "imported": "Import",
