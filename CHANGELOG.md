@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0] — 2026-12-16
+
+### Added
+- Skill details now show the skill's absolute path. Long paths fade at the left edge, and clicking the path copies the full path with a confirmation toast.
+
+### Changed
+- Desktop, CLI, website, and Rust dependencies are at their latest stable releases.
+- CLI: npm `skill-zoo@0.6.0` includes the MiniMax Code and 豆包工作 agent support and the archive and consistency updates from 1.4.0.
+
 ## [1.4.0] — 2026-12-14
 
 ### Added
