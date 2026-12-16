@@ -22,7 +22,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.66.0",
-    "adr-kit": "0.38.0",
+    "adr-kit": "0.40.0",
     "typescript": "^6.0.3"
   }
 }
