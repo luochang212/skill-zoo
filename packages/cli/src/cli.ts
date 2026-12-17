@@ -3,7 +3,7 @@ import { Command, Option } from "commander";
 import { createInterface } from "node:readline/promises";
 import { stdin as defaultStdin, stdout as defaultStdout } from "node:process";
 import { archiveSkillRefs, formatRestoreData, listArchivedSkills, restoreArchiveIds } from "./protocol/archive.js";
-import { runConsistency, type ConsistencyIssueKind, type ConsistencyReport } from "./protocol/consistency.js";
+import { checkConsistency, runConsistency, type ConsistencyIssueKind, type ConsistencyReport } from "./protocol/consistency.js";
 import { readArchivedSkillMd, readInstalledSkillMd } from "./protocol/content.js";
 import {
   fixDoctor,
@@ -182,7 +182,7 @@ Archived skills:
           const skills = await listArchivedSkills(opts.home);
           writeSuccess(io, opts, skills, undefined, formatArchivedList(skills));
         } else {
-          const skills = await filterInstalledSkills(opts.home, await scanInstalledSkills(opts.home), opts);
+          const skills = filterInstalledSkills(opts.home, await scanInstalledSkills(opts.home), opts);
           writeSuccess(io, opts, skills, undefined, formatSkillList(skills));
         }
       }),
@@ -710,11 +710,11 @@ function defaultIO(): IO {
   };
 }
 
-async function filterInstalledSkills(
+function filterInstalledSkills(
   home: string | undefined,
   skills: InstalledSkill[],
   options: ListOptions,
-): Promise<InstalledSkill[]> {
+): InstalledSkill[] {
   let filtered = skills;
 
   if (options.agent) {
@@ -729,7 +729,7 @@ async function filterInstalledSkills(
 
   if (options.issue) {
     const issue = validateIssueFilter(options.issue);
-    const report = await runConsistency(home);
+    const report = checkConsistency(skills);
     const issueSkillIds = new Set(
       report.issues
         .filter((item) => issue === "any" || item.kind === issue)

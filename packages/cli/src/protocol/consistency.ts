@@ -38,7 +38,11 @@ export interface ConsistencyReport {
 }
 
 export async function runConsistency(home?: string): Promise<ConsistencyReport> {
-  const skills = (await scanInstalledSkills(home)).filter((skill) => skill.origin !== "external");
+  return checkConsistency(await scanInstalledSkills(home));
+}
+
+export function checkConsistency(installed: InstalledSkill[]): ConsistencyReport {
+  const skills = installed.filter((skill) => skill.origin !== "external");
   const issues = [
     ...findDuplicateAndConflictIssues(skills),
     ...findMismatchIssues(skills),

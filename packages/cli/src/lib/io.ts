@@ -8,15 +8,7 @@ export interface FileSnapshot {
 }
 
 export async function pathExists(filePath: string): Promise<boolean> {
-  try {
-    await fs.lstat(filePath);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
+  return (await lstatSafe(filePath)) !== undefined;
 }
 
 export async function lstatSafe(filePath: string) {

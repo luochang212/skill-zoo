@@ -1,12 +1,12 @@
 import path from "node:path";
-import { getAgents } from "./custom-agents.js";
-import { agentLinkName, getAgentSkillsDir, getPaths } from "./paths.js";
+import { agentLinkName, getAllAgentPaths, getPaths } from "./paths.js";
 import { resolveOneSkillRef } from "./refs.js";
 import { rebuildCache, scanCacheEntries, scanInstalledSkills } from "./scan.js";
 import { assertWritableSchema, readArchiveManifest, readCache, readExternalImports, readLock } from "./store.js";
 import type { ArchivedSkill, InstalledSkill } from "./types.js";
 import { CliError, messageFromError } from "../lib/errors.js";
 import {
+  lstatSafe,
   replaceAgentLink,
   isSymlinkOrJunction,
   pathExists,
@@ -90,7 +90,7 @@ export async function inspectArchivedSkill(home: string | undefined, archiveId: 
   return inspectData("archived", skill);
 }
 
-export async function runDoctor(home?: string): Promise<DoctorReport> {
+export async function runDoctor(home?: string, installed?: InstalledSkill[]): Promise<DoctorReport> {
   const checks: DoctorCheck[] = [];
   const paths = getPaths(home);
   const lock = await readLock(home).catch((error: unknown) => {
@@ -134,8 +134,8 @@ export async function runDoctor(home?: string): Promise<DoctorReport> {
     await checkArchiveDirs(home, manifest.skills, checks);
   }
 
-  await checkInstalledSkills(home, checks);
-  await checkCacheFreshness(home, checks);
+  const skills = await checkInstalledSkills(home, checks, installed);
+  await checkCacheFreshness(home, checks, skills);
 
   return {
     status: summarizeStatus(checks),
@@ -213,10 +213,9 @@ async function checkArchiveDirs(
   }
 }
 
-async function checkInstalledSkills(home: string | undefined, checks: DoctorCheck[]): Promise<void> {
-  let skills: InstalledSkill[];
+async function checkInstalledSkills(home: string | undefined, checks: DoctorCheck[], skills?: InstalledSkill[]) {
   try {
-    skills = await scanInstalledSkills(home);
+    skills ??= await scanInstalledSkills(home);
   } catch (error) {
     checks.push({
       id: "installed-scan",
@@ -226,70 +225,59 @@ async function checkInstalledSkills(home: string | undefined, checks: DoctorChec
     return;
   }
 
-  const contestedLinks = await findContestedAgentLinks(home, skills);
-  for (const link of contestedLinks.values()) {
-    checks.push({
-      id: "contested-agent-link",
-      status: "warn",
-      message: `Agent link is shared by multiple different skills and cannot be safely repaired: ${link.path}`,
-      path: link.path,
-      actual: link.skillIds.join(", "),
-    });
-  }
-
+  const agents = getAllAgentPaths(home).filter(({ agent }) => agent !== "ssot");
+  const links = new Map<string, { id: string; agent: string; target: string }[]>();
   for (const skill of skills) {
     await checkSkillHome(skill, checks);
-    await checkSkillAgentLinks(home, skill, checks, contestedLinks);
-  }
-}
+    const target = skill.homePath;
+    if (!target) continue;
 
-interface ContestedAgentLink {
-  path: string;
-  skillIds: string[];
-}
-
-async function findContestedAgentLinks(
-  home: string | undefined,
-  skills: InstalledSkill[],
-): Promise<Map<string, ContestedAgentLink>> {
-  const candidates = new Map<string, Map<string, Set<string>>>();
-
-  for (const skill of skills) {
-    if (!skill.homePath) {
-      continue;
-    }
-
-    for (const agent of getAgents(home)) {
-      const agentDir = getAgentSkillsDir(home, agent.id);
-      if (!agentDir || (await pathStartsWith(skill.homePath, agentDir))) {
+    const name = agentLinkName(skill.directory);
+    for (const { agent, path: root } of agents) {
+      const link = path.join(root, name);
+      const stat = await lstatSafe(link);
+      if (stat && !stat.isSymbolicLink()) continue;
+      if (!stat && !skill.apps[agent]) continue;
+      if (await pathStartsWith(target, root)) continue;
+      if (!stat) {
+        checks.push({
+          id: "agent-link",
+          status: "warn",
+          message: `Enabled agent link is missing: ${skill.id} -> ${agent}`,
+          path: link,
+          expected: target,
+        });
         continue;
       }
-
-      const linkPath = path.join(agentDir, agentLinkName(skill.directory));
-      if (!(await pathExists(linkPath)) || !(await isSymlinkOrJunction(linkPath))) {
-        continue;
-      }
-
-      const byTarget = candidates.get(linkPath) ?? new Map<string, Set<string>>();
-      const skillIds = byTarget.get(skill.homePath) ?? new Set<string>();
-      skillIds.add(skill.id);
-      byTarget.set(skill.homePath, skillIds);
-      candidates.set(linkPath, byTarget);
+      const claims = links.get(link) ?? [];
+      claims.push({ id: skill.id, agent, target });
+      links.set(link, claims);
     }
   }
 
-  const contested = new Map<string, ContestedAgentLink>();
-  for (const [linkPath, byTarget] of candidates) {
-    if (byTarget.size <= 1) {
+  for (const [link, claims] of links) {
+    if (new Set(claims.map(({ target }) => target)).size > 1) {
+      checks.push({
+        id: "contested-agent-link",
+        status: "warn",
+        message: `Agent link is shared by multiple different skills and cannot be safely repaired: ${link}`,
+        path: link,
+        actual: claims.map(({ id }) => id).join(", "),
+      });
       continue;
     }
-    contested.set(linkPath, {
-      path: linkPath,
-      skillIds: [...byTarget.values()].flatMap((ids) => [...ids]),
-    });
+    for (const { id, agent, target } of claims) {
+      if (await pathsEqual(link, target)) continue;
+      checks.push({
+        id: "agent-link",
+        status: "error",
+        message: `Agent link points at the wrong target: ${id} -> ${agent}`,
+        path: link,
+        expected: target,
+      });
+    }
   }
-
-  return contested;
+  return skills;
 }
 
 async function checkSkillHome(skill: InstalledSkill, checks: DoctorCheck[]): Promise<void> {
@@ -322,63 +310,9 @@ async function checkSkillHome(skill: InstalledSkill, checks: DoctorCheck[]): Pro
   }
 }
 
-async function checkSkillAgentLinks(
-  home: string | undefined,
-  skill: InstalledSkill,
-  checks: DoctorCheck[],
-  contestedLinks: Map<string, ContestedAgentLink>,
-): Promise<void> {
-  if (!skill.homePath) {
-    return;
-  }
-
-  for (const agent of getAgents(home)) {
-    const agentDir = getAgentSkillsDir(home, agent.id);
-    if (!agentDir) {
-      continue;
-    }
-
-    const linkPath = path.join(agentDir, agentLinkName(skill.directory));
-    if (await pathStartsWith(skill.homePath, agentDir)) {
-      continue;
-    }
-    if (contestedLinks.has(linkPath)) {
-      continue;
-    }
-
-    const exists = await pathExists(linkPath);
-    if (!exists) {
-      if (skill.apps[agent.id]) {
-        checks.push({
-          id: "agent-link",
-          status: "warn",
-          message: `Enabled agent link is missing: ${skill.id} -> ${agent.id}`,
-          path: linkPath,
-          expected: skill.homePath,
-        });
-      }
-      continue;
-    }
-
-    if (!(await isSymlinkOrJunction(linkPath))) {
-      continue;
-    }
-
-    if (!(await pathsEqual(linkPath, skill.homePath))) {
-      checks.push({
-        id: "agent-link",
-        status: "error",
-        message: `Agent link points at the wrong target: ${skill.id} -> ${agent.id}`,
-        path: linkPath,
-        expected: skill.homePath,
-      });
-    }
-  }
-}
-
-async function checkCacheFreshness(home: string | undefined, checks: DoctorCheck[]): Promise<void> {
+async function checkCacheFreshness(home: string | undefined, checks: DoctorCheck[], skills?: InstalledSkill[]): Promise<void> {
   try {
-    const [cache, scanned] = await Promise.all([readCache(home), scanCacheEntries(home)]);
+    const [cache, scanned] = await Promise.all([readCache(home), skills ?? scanCacheEntries(home)]);
     const cached = new Set(cache.skills.map(cacheFingerprint));
     const scannedFresh = new Set(scanned.map(cacheFingerprint));
     if (setsEqual(cached, scannedFresh)) {

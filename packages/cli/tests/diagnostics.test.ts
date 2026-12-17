@@ -81,6 +81,21 @@ describe("runDoctor", () => {
     );
   });
 
+  it("reports a link removed after the installed snapshot was taken", async () => {
+    const home = await makeTempHome();
+    const target = path.join(getPaths(home).agentsSkillsDir, "demo");
+    const link = path.join(home, ".codex", "skills", "demo");
+    await writeSkill(target, "name: demo");
+    await createDirLink(target, link);
+    const installed = await rebuildCache(home);
+    await fs.unlink(link);
+
+    const report = await runDoctor(home, installed);
+    expect(report.checks).toContainEqual(
+      expect.objectContaining({ id: "agent-link", status: "warn", path: link }),
+    );
+  });
+
   it("errors when an agent symlink points at the wrong target", async () => {
     const home = await makeTempHome();
     const paths = getPaths(home);

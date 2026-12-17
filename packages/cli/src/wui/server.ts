@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { archiveSkillRefs, formatRestoreData, listArchivedSkills, restoreArchiveIds } from "../protocol/archive.js";
-import { runConsistency } from "../protocol/consistency.js";
+import { checkConsistency, runConsistency } from "../protocol/consistency.js";
 import { fixDoctor, inspectArchivedSkill, inspectInstalledSkill, runDoctor } from "../protocol/diagnostics.js";
 import { getAllAgentPaths } from "../protocol/paths.js";
 import { rebuildCache, scanInstalledSkills } from "../protocol/scan.js";
@@ -193,13 +193,13 @@ async function handleApi(
   const method = request.method ?? "GET";
 
   if (method === "GET" && url.pathname === "/api/state") {
-    const [installed, archived, doctor, consistency, paths] = await Promise.all([
+    const [installed, archived] = await Promise.all([
       scanInstalledSkills(context.home),
       listArchivedSkills(context.home),
-      runDoctor(context.home),
-      runConsistency(context.home),
-      Promise.resolve(getAllAgentPaths(context.home)),
     ]);
+    const doctor = await runDoctor(context.home, installed);
+    const consistency = checkConsistency(installed);
+    const paths = getAllAgentPaths(context.home);
     writeOk(response, {
       installed,
       archived,

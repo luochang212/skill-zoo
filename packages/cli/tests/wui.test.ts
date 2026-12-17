@@ -1,6 +1,6 @@
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createProgram } from "../src/cli.js";
 import { pathExists } from "../src/lib/io.js";
 import { getPaths } from "../src/protocol/paths.js";
@@ -48,6 +48,9 @@ describe("wui server", () => {
     const paths = getPaths(home);
     await writeSkill(path.join(paths.agentsSkillsDir, "demo"), "name: Demo\ndescription: Demo skill");
     const handle = await startWuiServer({ home, port: 0, token: "test-token" });
+    const probe = path.join(paths.agentsSkillsDir, "demo", "probe.txt");
+    await fs.writeFile(probe, "demo");
+    const reads = vi.spyOn(fs, "readFile");
     try {
       const payload = await getJson<{
         ok: boolean;
@@ -63,7 +66,9 @@ describe("wui server", () => {
       expect(payload.data.status.consistencyStatus).toBe("warn");
       expect(payload.data.consistency.summary.total).toBe(1);
       expect(payload.data.installed).toHaveLength(1);
+      expect(reads.mock.calls.filter(([file]) => file === probe)).toHaveLength(1);
     } finally {
+      reads.mockRestore();
       await handle.close();
     }
   });
