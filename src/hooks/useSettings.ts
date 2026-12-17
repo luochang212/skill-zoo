@@ -9,24 +9,38 @@ import { useAgentConfigs } from "@/lib/agents";
 import type { AgentPreferences, SkillCompanionItem, VisibleAgents } from "@/types/skills";
 
 const VISIBLE_AGENTS_KEY = ["settings", "visibleAgents"] as const;
-const SHOW_NON_SSOT_KEY = ["settings", "showNonSsot"] as const;
-const AGENT_ORDER_KEY = ["settings", "agentOrder"] as const;
-const SKILL_USAGE_AGENT_KEY = ["settings", "skillUsageAgent"] as const;
-const SKILL_USAGE_AGENT_SETTING = "skill_usage_agent";
+const SETTINGS_KEY = ["settings", "values"] as const;
 export const SKILL_COMPANION_ITEMS_KEY = ["settings", "skillCompanionItems"] as const;
 export const skillUsageKey = (agent: string) => ["settings", "skillUsage", agent] as const;
-const AGENT_ORDER_SETTING = "agent_order";
 const EMPTY_VISIBLE_AGENTS = Object.freeze({}) as VisibleAgents;
 
-function useSettingValue<T>(
-  queryKey: readonly unknown[],
-  parse: (settings: Record<string, string>) => T,
-) {
+async function readSettings() {
+  const values = await settingsApi.getSettings();
+  return {
+    showNonSsot:
+      values.show_non_ssot !== undefined
+        ? values.show_non_ssot !== "false"
+        : values.hide_non_ssot !== "true",
+    pluginsDiscoveryEnabled: values.plugins_discovery_enabled === "true",
+    closeToTray: values.close_to_tray === "true",
+    skillUsageAgent: values.skill_usage_agent || "codex",
+    agentOrder: parseAgentOrder(values.agent_order),
+  };
+}
+
+type Settings = Awaited<ReturnType<typeof readSettings>>;
+
+function useSettingValue<K extends keyof Settings>(key: K) {
   return useQuery({
-    queryKey,
-    queryFn: async () => parse(await settingsApi.getSettings()),
+    queryKey: SETTINGS_KEY,
+    queryFn: readSettings,
+    select: (settings) => settings[key],
     staleTime: 0,
   });
+}
+
+function patchSettings(qc: QueryClient, patch: Partial<Settings>) {
+  qc.setQueryData<Settings>(SETTINGS_KEY, (current) => current && { ...current, ...patch });
 }
 
 const CREDENTIAL_STATUS_KEY = ["settings", "githubCredentialStatus"] as const;
@@ -117,20 +131,11 @@ export function useVisibleAgents() {
 }
 
 export function useShowNonSsot() {
-  return useSettingValue(SHOW_NON_SSOT_KEY, (settings) =>
-    settings["show_non_ssot"] !== undefined
-      ? settings["show_non_ssot"] !== "false"
-      : settings["hide_non_ssot"] !== "true",
-  );
+  return useSettingValue("showNonSsot");
 }
 
-const PLUGINS_DISCOVERY_KEY = ["settings", "pluginsDiscoveryEnabled"] as const;
-
 export function usePluginsDiscoveryEnabled() {
-  return useSettingValue(
-    PLUGINS_DISCOVERY_KEY,
-    (settings) => settings["plugins_discovery_enabled"] === "true",
-  );
+  return useSettingValue("pluginsDiscoveryEnabled");
 }
 
 export function useUpdatePluginsDiscoveryEnabled() {
@@ -138,8 +143,8 @@ export function useUpdatePluginsDiscoveryEnabled() {
   return useMutation({
     mutationFn: async (enabled: boolean) => {
       await settingsApi.updateSetting("plugins_discovery_enabled", enabled ? "true" : "false");
-      await qc.cancelQueries({ queryKey: PLUGINS_DISCOVERY_KEY });
-      qc.setQueryData(PLUGINS_DISCOVERY_KEY, enabled);
+      await qc.cancelQueries({ queryKey: SETTINGS_KEY });
+      patchSettings(qc, { pluginsDiscoveryEnabled: enabled });
       return skillsApi.getInstalledSkills(true);
     },
     onSuccess: async (skills) => {
@@ -148,28 +153,23 @@ export function useUpdatePluginsDiscoveryEnabled() {
     },
     onError: (error) => {
       toast.error(formatApiError(error));
-      return qc.invalidateQueries({ queryKey: PLUGINS_DISCOVERY_KEY });
+      return qc.invalidateQueries({ queryKey: SETTINGS_KEY });
     },
   });
 }
 
-const CLOSE_TO_TRAY_KEY = ["settings", "closeToTray"] as const;
-const CLOSE_TO_TRAY_SETTING = "close_to_tray";
-
 export function useCloseToTray() {
-  return useSettingValue(
-    CLOSE_TO_TRAY_KEY,
-    (settings) => settings[CLOSE_TO_TRAY_SETTING] === "true",
-  );
+  return useSettingValue("closeToTray");
 }
 
 export function useUpdateCloseToTray() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (enabled: boolean) =>
-      settingsApi.updateSetting(CLOSE_TO_TRAY_SETTING, enabled ? "true" : "false"),
-    onSuccess: (_data, enabled) => {
-      qc.setQueryData(CLOSE_TO_TRAY_KEY, enabled);
+      settingsApi.updateSetting("close_to_tray", enabled ? "true" : "false"),
+    onSuccess: async (_data, enabled) => {
+      await qc.cancelQueries({ queryKey: SETTINGS_KEY });
+      patchSettings(qc, { closeToTray: enabled });
     },
   });
 }
@@ -180,27 +180,24 @@ export function useUpdateShowNonSsot() {
     mutationFn: (show: boolean) =>
       settingsApi.updateSetting("show_non_ssot", show ? "true" : "false"),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: SHOW_NON_SSOT_KEY });
+      qc.invalidateQueries({ queryKey: SETTINGS_KEY });
       qc.invalidateQueries({ queryKey: ["skills", "installed"] });
     },
   });
 }
 
 export function useSkillUsageAgent() {
-  return useSettingValue(
-    SKILL_USAGE_AGENT_KEY,
-    (settings) => settings[SKILL_USAGE_AGENT_SETTING] || "codex",
-  );
+  return useSettingValue("skillUsageAgent");
 }
 
 export function useUpdateSkillUsageAgent() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (agent: string) => settingsApi.updateSetting(SKILL_USAGE_AGENT_SETTING, agent),
+    mutationFn: (agent: string) => settingsApi.updateSetting("skill_usage_agent", agent),
     onSuccess: (_data, agent) => {
-      qc.setQueryData(SKILL_USAGE_AGENT_KEY, agent);
-      qc.invalidateQueries({ queryKey: SKILL_USAGE_AGENT_KEY });
+      patchSettings(qc, { skillUsageAgent: agent });
+      qc.invalidateQueries({ queryKey: SETTINGS_KEY });
     },
     onError: () => toast.error(t("settings.skillCompanion.usageAgentSaveFailed")),
   });
@@ -251,17 +248,12 @@ export function parseAgentOrder(value: string | undefined): string[] {
 
 export function mergeAgentOrder(agentOrder: string[], knownAgents: string[]): string[] {
   const known = new Set(knownAgents);
-  const ordered = agentOrder.filter(
-    (agent, index) => known.has(agent) && agentOrder.indexOf(agent) === index,
-  );
-  const orderedSet = new Set(ordered);
-  return [...ordered, ...knownAgents.filter((agent) => !orderedSet.has(agent))];
+  const ordered = agentOrder.filter((agent) => known.delete(agent));
+  return [...ordered, ...known];
 }
 
 export function useAgentOrder() {
-  return useSettingValue(AGENT_ORDER_KEY, (settings) =>
-    parseAgentOrder(settings[AGENT_ORDER_SETTING]),
-  );
+  return useSettingValue("agentOrder");
 }
 
 export function normalizeAgentOrder(
@@ -282,25 +274,26 @@ export function useUpdateAgentPreferences() {
     onMutate: async (preferences) => {
       await Promise.all([
         qc.cancelQueries({ queryKey: VISIBLE_AGENTS_KEY }),
-        qc.cancelQueries({ queryKey: AGENT_ORDER_KEY }),
+        qc.cancelQueries({ queryKey: SETTINGS_KEY }),
       ]);
       const previousVisibleAgents = qc.getQueryData<VisibleAgents>(VISIBLE_AGENTS_KEY);
-      const previousAgentOrder = qc.getQueryData<string[]>(AGENT_ORDER_KEY);
+      const previousAgentOrder = qc.getQueryData<Settings>(SETTINGS_KEY)?.agentOrder;
       qc.setQueryData(VISIBLE_AGENTS_KEY, preferences.visibleAgents);
-      qc.setQueryData(AGENT_ORDER_KEY, preferences.agentOrder);
+      patchSettings(qc, { agentOrder: preferences.agentOrder });
       return { previousVisibleAgents, previousAgentOrder };
     },
     onSuccess: (preferences) => {
       qc.setQueryData(VISIBLE_AGENTS_KEY, preferences.visibleAgents);
-      qc.setQueryData(AGENT_ORDER_KEY, preferences.agentOrder);
+      patchSettings(qc, { agentOrder: preferences.agentOrder });
     },
     onError: (_error, _preferences, context) => {
       qc.setQueryData(VISIBLE_AGENTS_KEY, context?.previousVisibleAgents);
-      qc.setQueryData(AGENT_ORDER_KEY, context?.previousAgentOrder);
+      if (context?.previousAgentOrder)
+        patchSettings(qc, { agentOrder: context.previousAgentOrder });
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: VISIBLE_AGENTS_KEY });
-      qc.invalidateQueries({ queryKey: AGENT_ORDER_KEY });
+      qc.invalidateQueries({ queryKey: SETTINGS_KEY });
       qc.invalidateQueries({ queryKey: ["skills", "symlinks"] });
       qc.invalidateQueries({ queryKey: ["skills", "installed"] });
     },

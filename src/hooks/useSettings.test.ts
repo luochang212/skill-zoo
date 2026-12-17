@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryWrapper } from "@/test/utils";
@@ -10,9 +10,76 @@ import {
   parseAgentOrder,
   useVisibleAgentOrder,
   useShowNonSsot,
+  useAgentOrder,
+  useCloseToTray,
+  usePluginsDiscoveryEnabled,
+  useSkillUsageAgent,
+  useUpdateAgentPreferences,
+  useUpdateCloseToTray,
 } from "./useSettings";
 
 vi.mock("@tauri-apps/api/core");
+
+describe("shared settings", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+  });
+
+  it("shares a single IPC read across all settings selectors", async () => {
+    vi.mocked(invoke).mockResolvedValue({
+      agent_order: '["codex"]',
+      close_to_tray: "true",
+      show_non_ssot: "false",
+      skill_usage_agent: "opencode",
+      plugins_discovery_enabled: "true",
+    });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(
+      () => [
+        useAgentOrder().data,
+        useCloseToTray().data,
+        useShowNonSsot().data,
+        useSkillUsageAgent().data,
+        usePluginsDiscoveryEnabled().data,
+      ],
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current).toEqual([["codex"], true, false, "opencode", true]));
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("get_settings");
+  });
+
+  it("rolls back only agent order when another setting was saved during a failed reorder", async () => {
+    let rejectOrder!: (error: Error) => void;
+    const pending = new Promise((_, reject) => {
+      rejectOrder = reject;
+    });
+    let loaded = false;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "update_agent_preferences") return pending;
+      if (command === "update_setting") return;
+      if (command !== "get_settings" || loaded) throw new Error("offline");
+      loaded = true;
+      return { agent_order: '["codex"]' };
+    });
+    const { wrapper } = createQueryWrapper();
+    const { result } = renderHook(
+      () => ({
+        order: useAgentOrder().data,
+        tray: useCloseToTray().data,
+        reorder: useUpdateAgentPreferences(),
+        toggle: useUpdateCloseToTray(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.order).toEqual(["codex"]));
+    act(() => result.current.reorder.mutate({ visibleAgents: {}, agentOrder: ["cursor"] }));
+    await waitFor(() => expect(result.current.order).toEqual(["cursor"]));
+    await act(() => result.current.toggle.mutateAsync(true));
+    await act(async () => rejectOrder(new Error("save failed")));
+    await waitFor(() => expect(result.current.order).toEqual(["codex"]));
+    expect(result.current.tray).toBe(true);
+  });
+});
 
 describe("non-SSOT visibility upgrades", () => {
   beforeEach(() => vi.mocked(invoke).mockReset());
