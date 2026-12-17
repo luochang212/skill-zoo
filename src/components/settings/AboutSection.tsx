@@ -54,7 +54,7 @@ export function AboutSection() {
             <div className="flex items-baseline gap-1.5">
               <h4 className="text-base font-semibold">Skill Zoo</h4>
               {version && (
-                <span className="text-[11px] text-muted-foreground/50 font-mono font-medium">
+                <span className="text-[11px] text-muted-foreground/50 font-mono font-medium tabular-nums">
                   v{version}
                 </span>
               )}

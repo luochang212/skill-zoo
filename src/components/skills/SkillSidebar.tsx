@@ -21,7 +21,7 @@ import { useStarSkillDropTarget } from "@/components/skills/SkillDndLayer";
 
 function CountBadge({ count }: { count: number }) {
   return (
-    <span className="shrink-0 ml-2 text-[11px] text-muted-foreground bg-muted/70 px-2 py-0.5 rounded-full min-w-[1.75rem] text-center">
+    <span className="shrink-0 ml-2 text-[11px] text-muted-foreground bg-muted/70 px-2 py-0.5 rounded-full min-w-[1.75rem] text-center tabular-nums">
       {count}
     </span>
   );

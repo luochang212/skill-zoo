@@ -75,7 +75,7 @@ export function SkillCard({
           {repoLabel}
         </span>
 
-        <span className="w-28 shrink-0 text-[13px] text-muted-foreground/80 hidden @md/main:inline">
+        <span className="w-28 shrink-0 text-[13px] text-muted-foreground/80 tabular-nums hidden @md/main:inline">
           {formatRelativeDate(skill.updatedAt)}
         </span>
         {star && (

@@ -112,7 +112,7 @@
     font-family: var(--reader-code-font);
   }
   .dark .markdown-reader {
-    --reader-code-bg: #252526;
+    --reader-code-bg: hsl(var(--card));
   }
   .markdown-reader pre {
     @apply rounded-lg border border-border;
