@@ -18,7 +18,6 @@ import { useConsistencyCheck, type SkillIssues, type ConsistencyTab } from "@/ho
 import { useConsistencyLabelSettings } from "@/hooks/useConsistencyLabelSettings";
 import { useVisibleAgentOrderState, useShowNonSsot } from "@/hooks/useSettings";
 import { SkillCard } from "@/components/skills/SkillCard";
-import { SkillCardRow } from "@/components/skills/SkillCardRow";
 import { SkillSidebar } from "@/components/skills/SkillSidebar";
 import { ConsistencyPanel } from "@/components/skills/ConsistencyPanel";
 import { LocalImportsDialog } from "@/components/settings/LocalImportsDialog";
@@ -912,40 +911,14 @@ export const InstalledSkills = memo(function InstalledSkills({
               ) : (
                 <ScrollArea className="flex-1 pt-1">
                   <div className={cn("@container/main", !repoPanelExpanded && "pr-6")}>
-                    {viewMode === "grid" ? (
-                      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-4 pt-1 pb-3">
-                        {sorted.map((skill) => (
-                          <SkillDragSource
-                            key={skill.id}
-                            skill={skill}
-                            disabled={starAndDragDisabled}
-                            className="h-full"
-                          >
-                            <SkillCard
-                              skill={
-                                isArchiveView
-                                  ? { ...skill, updatedAt: (skill as ArchivedSkill).archivedAt }
-                                  : skill
-                              }
-                              isInstalled
-                              onOpen={() =>
-                                isArchiveView
-                                  ? onViewArchivedSkill(skill.id, skill.name)
-                                  : onViewSkill(skill.id, skill.directory, skill.name)
-                              }
-                              onToggleStar={
-                                starAndDragDisabled ? undefined : () => handleToggleStar(skill)
-                              }
-                              starred={skill.starred}
-                              issues={isArchiveView ? undefined : filteredIssuesMap.get(skill.id)}
-                              onNavigateConsistency={handleNavigateToConsistency}
-                              selectable={false}
-                            />
-                          </SkillDragSource>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="flex flex-col">
+                    <div
+                      className={
+                        viewMode === "grid"
+                          ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-4 pt-1 pb-3"
+                          : "flex flex-col"
+                      }
+                    >
+                      {viewMode === "list" && (
                         <ListHeader
                           sortField={sortField}
                           sortDirection={sortDirection}
@@ -956,40 +929,39 @@ export const InstalledSkills = memo(function InstalledSkills({
                           dateLabel={isArchiveView ? t("skill.archived") : t("skill.updated")}
                           selectAllLabel={t("browse.selectAll")}
                         />
-                        {sorted.map((skill) => (
-                          <SkillDragSource
-                            key={skill.id}
-                            skill={skill}
-                            disabled={starAndDragDisabled}
-                          >
-                            <SkillCardRow
-                              skill={
-                                isArchiveView
-                                  ? { ...skill, updatedAt: (skill as ArchivedSkill).archivedAt }
-                                  : skill
-                              }
-                              isInstalled
-                              onOpen={() =>
-                                isArchiveView
-                                  ? onViewArchivedSkill(skill.id, skill.name)
-                                  : onViewSkill(skill.id, skill.directory, skill.name)
-                              }
-                              onToggleStar={
-                                starAndDragDisabled ? undefined : () => handleToggleStar(skill)
-                              }
-                              starred={skill.starred}
-                              issues={isArchiveView ? undefined : filteredIssuesMap.get(skill.id)}
-                              selected={selectedIds.has(skill.id) && !selectionDisabled}
-                              onToggleSelect={() =>
-                                !selectionDisabled && handleToggleSelect(skill.id)
-                              }
-                              onNavigateConsistency={handleNavigateToConsistency}
-                              selectable={false}
-                            />
-                          </SkillDragSource>
-                        ))}
-                      </div>
-                    )}
+                      )}
+                      {sorted.map((skill) => (
+                        <SkillDragSource
+                          key={skill.id}
+                          skill={skill}
+                          className={viewMode === "grid" ? "h-full" : undefined}
+                          disabled={starAndDragDisabled}
+                        >
+                          <SkillCard
+                            skill={
+                              isArchiveView
+                                ? { ...skill, updatedAt: (skill as ArchivedSkill).archivedAt }
+                                : skill
+                            }
+                            viewMode={viewMode}
+                            onOpen={() =>
+                              isArchiveView
+                                ? onViewArchivedSkill(skill.id, skill.name)
+                                : onViewSkill(skill.id, skill.directory, skill.name)
+                            }
+                            onToggleStar={
+                              starAndDragDisabled ? undefined : () => handleToggleStar(skill)
+                            }
+                            issues={isArchiveView ? undefined : filteredIssuesMap.get(skill.id)}
+                            selected={selectedIds.has(skill.id) && !selectionDisabled}
+                            onToggleSelect={() =>
+                              !selectionDisabled && handleToggleSelect(skill.id)
+                            }
+                            onNavigateConsistency={handleNavigateToConsistency}
+                          />
+                        </SkillDragSource>
+                      ))}
+                    </div>
                   </div>
                 </ScrollArea>
               )}

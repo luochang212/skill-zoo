@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -63,7 +63,8 @@ interface RepoSkillRowProps {
   selected: boolean;
   isLoading: boolean;
   removePending: boolean;
-  showParentPath: boolean;
+  grouped?: boolean;
+  showParentPath?: boolean;
   onToggle: () => void;
   onPreview: () => void;
   onRemove: () => void;
@@ -74,6 +75,7 @@ function RepoSkillRow({
   selected,
   isLoading,
   removePending,
+  grouped,
   showParentPath,
   onToggle,
   onPreview,
@@ -81,7 +83,16 @@ function RepoSkillRow({
 }: RepoSkillRowProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border/40 px-4 py-3 hover:bg-accent/30 transition-colors">
+    <div
+      className={
+        grouped
+          ? cn(
+              "-mr-5 flex h-12 items-center gap-3 rounded-l-md pl-2.5 pr-5 transition-colors duration-150",
+              selected ? "bg-foreground/[0.08]" : "hover:bg-foreground/[0.05]",
+            )
+          : "flex items-center gap-3 rounded-lg border border-border/40 px-4 py-3 hover:bg-accent/30 transition-colors"
+      }
+    >
       <Checkbox
         checked={skill.installStatus === "installed" || selected}
         disabled={isLoading || skill.installStatus !== "available"}
@@ -95,100 +106,45 @@ function RepoSkillRow({
         }
         className="shrink-0"
       />
-      <button type="button" className="min-w-0 flex-1 cursor-pointer text-left" onClick={onPreview}>
-        <div className="flex items-baseline gap-x-2 min-w-0">
-          <h4 className="text-[13px] font-medium hover:text-primary transition-colors shrink-0">
-            {skill.name}
-          </h4>
-          {showParentPath && (
-            <span className="text-[10px] font-mono text-muted-foreground/70 truncate">
-              {parentPathOf(skill.key) || "/"}
-            </span>
-          )}
-        </div>
-        {skill.description && (
-          <p className="text-[12px] text-muted-foreground/80 text-fade-right mt-0.5">
-            {skill.description}
-          </p>
-        )}
-      </button>
-      {skill.installStatus === "installed" ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 text-xs rounded-lg shrink-0"
-          disabled={isLoading || removePending}
-          onClick={onRemove}
+      {grouped ? (
+        <button
+          type="button"
+          aria-label={skill.name}
+          className="flex min-w-0 flex-1 cursor-pointer self-stretch items-center text-left"
+          onClick={onPreview}
         >
-          {t("common.uninstall")}
-        </Button>
-      ) : skill.installStatus === "conflict" ? (
-        <Badge
-          variant="destructive"
-          className="h-7 shrink-0 px-2.5 text-xs font-medium"
-          title={t("browse.nameConflictHint")}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium leading-5">{skill.name}</span>
+            {skill.description && (
+              <span className="text-fade-right text-xs leading-4 text-muted-foreground/80">
+                {skill.description}
+              </span>
+            )}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="min-w-0 flex-1 cursor-pointer text-left"
+          onClick={onPreview}
         >
-          {t("browse.nameConflict")}
-        </Badge>
-      ) : null}
-    </div>
-  );
-}
-
-interface GroupedRepoSkillRowProps {
-  skill: DiscoverableSkill;
-  selected: boolean;
-  isLoading: boolean;
-  removePending: boolean;
-  onToggle: () => void;
-  onPreview: () => void;
-  onRemove: () => void;
-}
-
-function GroupedRepoSkillRow({
-  skill,
-  selected,
-  isLoading,
-  removePending,
-  onToggle,
-  onPreview,
-  onRemove,
-}: GroupedRepoSkillRowProps) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className={cn(
-        "-mr-5 flex h-12 items-center gap-3 rounded-l-md pl-2.5 pr-5 transition-colors duration-150",
-        selected ? "bg-foreground/[0.08]" : "hover:bg-foreground/[0.05]",
-      )}
-    >
-      <Checkbox
-        checked={skill.installStatus === "installed" || selected}
-        disabled={isLoading || skill.installStatus !== "available"}
-        onCheckedChange={onToggle}
-        aria-label={
-          skill.installStatus === "installed"
-            ? t("common.installed")
-            : skill.installStatus === "conflict"
-              ? t("browse.nameConflict")
-              : t("browse.selectSkill", { name: skill.name })
-        }
-      />
-      <button
-        type="button"
-        aria-label={skill.name}
-        className="flex min-w-0 flex-1 cursor-pointer self-stretch items-center text-left"
-        onClick={onPreview}
-      >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-sm font-medium leading-5">{skill.name}</span>
+          <div className="flex items-baseline gap-x-2 min-w-0">
+            <h4 className="text-[13px] font-medium hover:text-primary transition-colors shrink-0">
+              {skill.name}
+            </h4>
+            {showParentPath && (
+              <span className="text-[10px] font-mono text-muted-foreground/70 truncate">
+                {parentPathOf(skill.key) || "/"}
+              </span>
+            )}
+          </div>
           {skill.description && (
-            <span className="text-fade-right text-xs leading-4 text-muted-foreground/80">
+            <p className="text-[12px] text-muted-foreground/80 text-fade-right mt-0.5">
               {skill.description}
-            </span>
+            </p>
           )}
-        </span>
-      </button>
+        </button>
+      )}
       {skill.installStatus === "installed" ? (
         <Button
           size="sm"
@@ -216,39 +172,20 @@ interface GroupedRepoSkillsProps {
   groups: ReturnType<typeof groupSkillsByParentPath>;
   selectedKeys: Set<string>;
   isLoadingRepo: boolean;
-  removePending: boolean;
-  onToggle: (key: string) => void;
+  renderRow: (skill: DiscoverableSkill) => ReactNode;
   onSetSelected: (keys: string[], selected: boolean) => void;
-  onPreview: (skill: DiscoverableSkill) => void;
-  onRemove: (skill: DiscoverableSkill) => void;
 }
 
 function GroupedRepoSkills({
   groups,
   selectedKeys,
   isLoadingRepo,
-  removePending,
-  onToggle,
+  renderRow,
   onSetSelected,
-  onPreview,
-  onRemove,
 }: GroupedRepoSkillsProps) {
   const { t } = useTranslation();
   const labels = compressedGroupLabels(groups.map((g) => g.parentPath));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-
-  const renderRow = (skill: DiscoverableSkill) => (
-    <GroupedRepoSkillRow
-      key={skill.key}
-      skill={skill}
-      selected={selectedKeys.has(skill.key)}
-      isLoading={isLoadingRepo}
-      removePending={removePending}
-      onToggle={() => onToggle(skill.key)}
-      onPreview={() => onPreview(skill)}
-      onRemove={() => onRemove(skill)}
-    />
-  );
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -294,9 +231,7 @@ function GroupedRepoSkills({
               </button>
             </div>
             {open && (
-              <div className="flex flex-col gap-0.5 py-0.5 pl-6">
-                {group.skills.map((skill) => renderRow(skill))}
-              </div>
+              <div className="flex flex-col gap-0.5 py-0.5 pl-6">{group.skills.map(renderRow)}</div>
             )}
           </section>
         );
@@ -449,16 +384,30 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
     setSelectedKeys((prev) => toggleSetItem(prev, key));
   };
 
-  const toggleAll = () => {
-    setSelectedKeys((previous) => {
-      const next = new Set(previous);
-      for (const { key } of installableSkills) {
-        if (allSelected) next.delete(key);
-        else next.add(key);
-      }
-      return next;
-    });
-  };
+  const grouped = groupable && viewMode === "grouped";
+  const renderRow = (skill: DiscoverableSkill) => (
+    <RepoSkillRow
+      key={skill.key}
+      grouped={grouped}
+      skill={skill}
+      selected={selectedKeys.has(skill.key)}
+      isLoading={actionsDisabled}
+      removePending={removeMutation.isPending}
+      showParentPath={duplicateNames.has(skill.name)}
+      onToggle={() => toggleKey(skill.key)}
+      onPreview={() => setPreviewSkill(skill)}
+      onRemove={() => {
+        setPendingRemove(skill);
+        setRemoveConfirmOpen(true);
+      }}
+    />
+  );
+
+  const toggleAll = () =>
+    setKeysSelected(
+      installableSkills.map((skill) => skill.key),
+      !allSelected,
+    );
 
   const setKeysSelected = (keys: string[], selected: boolean) => {
     setSelectedKeys((previous) => {
@@ -656,39 +605,16 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                     </button>
                   )}
                 </div>
-                {viewMode === "flat" || !groupable ? (
-                  <div className="flex flex-col gap-2">
-                    {skillList.map((skill) => (
-                      <RepoSkillRow
-                        key={skill.key}
-                        skill={skill}
-                        selected={selectedKeys.has(skill.key)}
-                        isLoading={actionsDisabled}
-                        removePending={removeMutation.isPending}
-                        showParentPath={duplicateNames.has(skill.name)}
-                        onToggle={() => toggleKey(skill.key)}
-                        onPreview={() => setPreviewSkill(skill)}
-                        onRemove={() => {
-                          setPendingRemove(skill);
-                          setRemoveConfirmOpen(true);
-                        }}
-                      />
-                    ))}
-                  </div>
-                ) : (
+                {grouped ? (
                   <GroupedRepoSkills
                     groups={groups}
                     selectedKeys={selectedKeys}
                     isLoadingRepo={actionsDisabled}
-                    removePending={removeMutation.isPending}
-                    onToggle={toggleKey}
+                    renderRow={renderRow}
                     onSetSelected={setKeysSelected}
-                    onPreview={setPreviewSkill}
-                    onRemove={(skill) => {
-                      setPendingRemove(skill);
-                      setRemoveConfirmOpen(true);
-                    }}
                   />
+                ) : (
+                  <div className="flex flex-col gap-2">{skillList.map(renderRow)}</div>
                 )}
 
                 {isTruncated && (
