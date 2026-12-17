@@ -60,9 +60,8 @@ export function useSkillsWatcher() {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void listen<{ agentsChanged?: boolean } | null>("skills-changed", (event) => {
-      invalidateFor(qc, "rescanSkills");
-      invalidateFor(qc, "externalImports");
       if (event.payload?.agentsChanged) void invalidateAgentState(qc);
+      else invalidateFor(qc, "rescanSkills");
     }).then((registeredUnlisten) => {
       if (disposed) {
         registeredUnlisten();
@@ -150,7 +149,7 @@ export function useUpdateSkill() {
             }
           : previous,
       );
-      invalidateFor(qc, "updateSkill");
+      invalidateFor(qc, "saveSkillContent");
       if (result.updated) {
         toast.success(
           i18n.t("settings.maintenance.updateSingleSuccess", { name: result.skill.name }),
@@ -181,7 +180,7 @@ export function useUpdateAllSkills() {
             }
           : previous,
       );
-      invalidateFor(qc, "updateAllSkills");
+      invalidateFor(qc, "saveSkillContent");
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["skills", "updateHistory"] }),
   });
@@ -191,7 +190,7 @@ export function useDeleteSkillUpdateHistoryRecord() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => skillsApi.deleteSkillUpdateHistoryRecord(id),
-    onSuccess: () => invalidateFor(qc, "deleteSkillUpdateHistory"),
+    onSuccess: () => invalidateFor(qc, "updateHistory"),
   });
 }
 
@@ -199,7 +198,7 @@ export function useClearSkillUpdateHistory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => skillsApi.clearSkillUpdateHistory(),
-    onSuccess: () => invalidateFor(qc, "clearSkillUpdateHistory"),
+    onSuccess: () => invalidateFor(qc, "updateHistory"),
   });
 }
 
@@ -229,7 +228,7 @@ export function useArchiveSkill() {
       const result = await skillsApi.archiveSkills([skillId]);
       if (!result.archived.length) throw new Error(result.failed[0]?.error ?? "Archive failed");
     },
-    onSuccess: () => invalidateFor(qc, "archiveSkill"),
+    onSuccess: () => invalidateFor(qc, "library"),
   });
 }
 
@@ -237,7 +236,7 @@ export function useArchiveSelectedSkills() {
   const qc = useQueryClient();
   return useMutation<ArchiveSkillsResult, Error, string[]>({
     mutationFn: (skillIds: string[]) => skillsApi.archiveSkills(skillIds),
-    onSuccess: () => invalidateFor(qc, "archiveSkills"),
+    onSuccess: () => invalidateFor(qc, "library"),
   });
 }
 
@@ -258,7 +257,7 @@ export function useRestoreArchivedSkill() {
         const exists = old.some((s) => s.id === skill.id);
         return exists ? old.map((s) => (s.id === skill.id ? skill : s)) : [skill, ...old];
       });
-      invalidateFor(qc, "restoreArchivedSkill");
+      invalidateFor(qc, "library");
     },
   });
 }
@@ -270,7 +269,7 @@ export function useRestoreArchivedSkills() {
     onSuccess: (result) => {
       if (result.restored.length && result.skippedAgents?.length)
         toast.warning(i18n.t("settings.customAgents.restoreSkipped"));
-      invalidateFor(qc, "restoreArchivedSkills");
+      invalidateFor(qc, "library");
     },
   });
 }
@@ -287,7 +286,7 @@ export function useToggleSymlink() {
       agent: string;
       enabled: boolean;
     }) => skillsApi.toggleSymlink(skillId, agent, enabled),
-    onSuccess: () => invalidateFor(qc, "toggleSymlink"),
+    onSuccess: () => invalidateFor(qc, "links"),
   });
 }
 
@@ -295,7 +294,7 @@ export function useBatchUnlinkSkills() {
   const qc = useQueryClient();
   return useMutation<BatchUnlinkSkillsResult, Error, { skillIds: string[]; agent: string }>({
     mutationFn: ({ skillIds, agent }) => skillsApi.batchUnlinkSkills(skillIds, agent),
-    onSuccess: () => invalidateFor(qc, "batchUnlinkSkills"),
+    onSuccess: () => invalidateFor(qc, "links"),
   });
 }
 
@@ -532,7 +531,7 @@ export function useCreateSkill() {
   return useMutation({
     mutationFn: (vars: { name: string; content: string }) =>
       skillsApi.createSkill(vars.name, vars.content),
-    onSuccess: () => invalidateFor(qc, "createSkill"),
+    onSuccess: () => invalidateFor(qc, "links"),
   });
 }
 
@@ -540,6 +539,6 @@ export function useMergeDuplicates() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (skillName: string) => skillsApi.mergeDuplicatesToSsot(skillName),
-    onSuccess: () => invalidateFor(qc, "mergeDuplicates"),
+    onSuccess: () => invalidateFor(qc, "links"),
   });
 }

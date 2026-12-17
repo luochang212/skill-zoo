@@ -8,6 +8,9 @@ describe("invalidateFor", () => {
     const spy = vi.spyOn(queryClient, "invalidateQueries");
 
     for (const [mutation, expectedKeys] of Object.entries(INVALIDATION_MAP)) {
+      expect(new Set(expectedKeys.map((key) => JSON.stringify(key))).size).toBe(
+        expectedKeys.length,
+      );
       spy.mockClear();
       invalidateFor(queryClient, mutation as MutationName);
 
@@ -34,19 +37,10 @@ describe("invalidateFor", () => {
       expect.arrayContaining([
         ["skills", "content"],
         ["repos", "skills"],
+        ["skills", "externalImports"],
         ["skills", "fileChildren"],
         ["skills", "file"],
         ["skills", "image"],
-      ]),
-    );
-  });
-
-  it("invalidates content caches after a batch update", () => {
-    expect(INVALIDATION_MAP.updateAllSkills).toEqual(
-      expect.arrayContaining([
-        ["skills", "content"],
-        ["skills", "installed"],
-        ["skills", "updateHistory"],
       ]),
     );
   });

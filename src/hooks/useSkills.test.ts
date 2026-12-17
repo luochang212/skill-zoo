@@ -274,6 +274,18 @@ describe("useUpdateAllSkills", () => {
     vi.mocked(invoke).mockReset();
   });
 
+  it("refreshes content, installed skills and history once after a batch update", async () => {
+    vi.mocked(invoke).mockResolvedValue({ updated: [], skippedDrifted: [] });
+    const { wrapper, queryClient } = createQueryWrapper();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(useUpdateAllSkills, { wrapper });
+    await act(() => result.current.mutateAsync(undefined));
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    for (const key of ["installed", "content", "updateHistory"]) {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["skills", key] });
+    }
+  });
+
   it("invalidates update history even when the batch update fails", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("batch update failed"));
     const { wrapper, queryClient } = createQueryWrapper();
