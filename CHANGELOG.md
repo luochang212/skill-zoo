@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1] — 2026-12-18
+
+### Changed
+- Skill counts, relative dates, and version labels use tabular numerals so values stay aligned as they change.
+- Dark-mode code blocks use the theme's card surface, keeping their background consistent with other panels.
+- CLI: npm `skill-zoo@0.6.1` reads the shared desktop agent catalog and scans the filesystem once for `doctor`, `consistency`, and the Web UI state.
+
 ## [1.5.0] — 2026-12-16
 
 ### Added
