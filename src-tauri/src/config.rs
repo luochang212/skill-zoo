@@ -8,7 +8,9 @@ pub const MAX_EXTRACT_RATIO: u64 = 4;
 pub const MIN_EXTRACT_LIMIT_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_EXTRACT_FILES: usize = 100_000;
 
-pub const SKIP_DIRS: &[&str] = &["node_modules", ".git", "dist", "build", "__pycache__"];
+pub static SKIP_DIRS: LazyLock<Vec<&str>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../catalog/skip-dirs.json")).expect("valid scan exclusions")
+});
 
 pub fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -136,211 +138,16 @@ pub struct AgentConfig {
 }
 
 pub static AGENTS: LazyLock<Vec<AgentConfig>> = LazyLock::new(|| {
-    vec![
-        AgentConfig {
-            id: "claude-code".into(),
-            label: "Claude Code".into(),
-            skills_subdir: ".claude".into(),
-            skills_dir: None,
-            has_usage_tracking: true,
-        },
-        AgentConfig {
-            id: "codex".into(),
-            label: "Codex".into(),
-            skills_subdir: ".codex".into(),
-            skills_dir: None,
-            has_usage_tracking: true,
-        },
-        AgentConfig {
-            id: "gemini".into(),
-            label: "Gemini".into(),
-            skills_subdir: ".gemini".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "opencode".into(),
-            label: "OpenCode".into(),
-            skills_subdir: ".opencode".into(),
-            skills_dir: None,
-            has_usage_tracking: true,
-        },
-        AgentConfig {
-            id: "cursor".into(),
-            label: "Cursor".into(),
-            skills_subdir: ".cursor".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "trae".into(),
-            label: "Trae".into(),
-            skills_subdir: ".trae".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "trae-cn".into(),
-            label: "Trae CN".into(),
-            skills_subdir: ".trae-cn".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "hermes".into(),
-            label: "Hermes".into(),
-            skills_subdir: ".hermes".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "openclaw".into(),
-            label: "OpenClaw".into(),
-            skills_subdir: ".openclaw".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "workbuddy".into(),
-            label: "WorkBuddy".into(),
-            skills_subdir: ".workbuddy".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "qoder-cn".into(),
-            label: "Qoder CN".into(),
-            skills_subdir: ".qoder-cn".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "qoderworkcn".into(),
-            label: "QoderWork CN".into(),
-            skills_subdir: ".qoderworkcn".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "windsurf".into(),
-            label: "Windsurf".into(),
-            skills_subdir: ".windsurf".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "codebuddy".into(),
-            label: "CodeBuddy".into(),
-            skills_subdir: ".codebuddy".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "qwen-code".into(),
-            label: "Qwen Code".into(),
-            skills_subdir: ".qwen".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "qoder".into(),
-            label: "Qoder".into(),
-            skills_subdir: ".qoder".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "kilo".into(),
-            label: "Kilo Code".into(),
-            skills_subdir: ".kilocode".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "antigravity".into(),
-            label: "Antigravity".into(),
-            skills_subdir: ".gemini/antigravity".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "grok".into(),
-            label: "Grok Build".into(),
-            skills_subdir: ".grok".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "pi".into(),
-            label: "Pi".into(),
-            skills_subdir: ".pi/agent".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "kimi-code".into(),
-            label: "Kimi Code".into(),
-            skills_subdir: ".kimi-code".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "dsh".into(),
-            label: "DeepSeek Harness".into(),
-            skills_subdir: ".dsh".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "zcode".into(),
-            label: "ZCode".into(),
-            skills_subdir: ".zcode".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "minimax-code".into(),
-            label: "MiniMax Code".into(),
-            skills_subdir: ".minimax".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-        AgentConfig {
-            id: "doubao-work".into(),
-            label: "豆包工作".into(),
-            skills_subdir: "DoubaoWork".into(),
-            skills_dir: None,
-            has_usage_tracking: false,
-        },
-    ]
+    serde_json::from_str(include_str!("../catalog/agents.json")).expect("valid built-in agents")
 });
 
 pub const MAX_VISIBLE_AGENTS: usize = 7;
 
 pub fn default_visibility(agent_id: &str) -> bool {
-    !matches!(
+    matches!(
         agent_id,
-        "trae"
-            | "trae-cn"
-            | "gemini"
-            | "opencode"
-            | "workbuddy"
-            | "qoder-cn"
-            | "qoderworkcn"
-            | "windsurf"
-            | "codebuddy"
-            | "qwen-code"
-            | "qoder"
-            | "kilo"
-            | "antigravity"
-            | "grok"
-            | "openclaw"
-            | "kimi-code"
-            | "dsh"
-            | "zcode"
-            | "minimax-code"
-            | "doubao-work"
-    )
+        "claude-code" | "codex" | "cursor" | "hermes" | "pi"
+    ) || !AGENTS.iter().any(|agent| agent.id == agent_id)
 }
 
 #[derive(Debug, Clone, Serialize)]
