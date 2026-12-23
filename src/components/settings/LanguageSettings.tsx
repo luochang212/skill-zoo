@@ -16,9 +16,9 @@ export function LanguageSettings() {
   };
 
   return (
-    <section className="space-y-2">
+    <section className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground">{t("settings.language.description")}</p>
-      <div className="inline-flex gap-1 rounded-md border border-border bg-background p-1">
+      <div className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]">
         {languageOptions.map((opt) => (
           <Button
             key={opt.value}
@@ -26,9 +26,9 @@ export function LanguageSettings() {
             size="sm"
             variant={currentLang === opt.value ? "default" : "ghost"}
             className={cn(
-              "min-w-[80px] gap-1.5",
+              "h-8 min-w-[80px] gap-1.5 text-[13px]",
               currentLang !== opt.value &&
-                "text-muted-foreground hover:text-foreground hover:bg-muted",
+                "text-muted-foreground hover:text-foreground hover:bg-card/50",
             )}
             onClick={() => handleLanguageChange(opt.value)}
           >

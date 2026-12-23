@@ -66,11 +66,11 @@ export function AiSettingsRows() {
       ).map(({ page: targetPage, title, summary, Icon }) => (
         <div
           key={targetPage}
-          className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50"
+          className="group flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-              <Icon className="h-4 w-4 text-[#a66f82] dark:text-[#c49aaa]" aria-hidden="true" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/8">
+              <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
             </div>
             <div className="min-w-0 space-y-1">
               <p className="text-sm font-medium leading-none">{title}</p>

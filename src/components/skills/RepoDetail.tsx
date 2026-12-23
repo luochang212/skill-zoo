@@ -584,9 +584,9 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                     >
                       <span
                         className={cn(
-                          "p-1.5 rounded-md transition-all duration-200",
+                          "p-1.5 rounded-md transition-colors",
                           viewMode === "flat"
-                            ? "bg-background text-foreground shadow-sm"
+                            ? "bg-segment text-foreground shadow-sm"
                             : "text-muted-foreground",
                         )}
                       >
@@ -594,9 +594,9 @@ export function RepoDetail({ repo, onBack, onClearSubtree }: RepoDetailProps) {
                       </span>
                       <span
                         className={cn(
-                          "p-1.5 rounded-md transition-all duration-200",
+                          "p-1.5 rounded-md transition-colors",
                           viewMode === "grouped"
-                            ? "bg-background text-foreground shadow-sm"
+                            ? "bg-segment text-foreground shadow-sm"
                             : "text-muted-foreground",
                         )}
                       >

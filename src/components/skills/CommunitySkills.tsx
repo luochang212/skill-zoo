@@ -183,7 +183,7 @@ export function CommunitySkills({ onOpen }: { onOpen: (skill: CatalogSkill) => v
           <span
             aria-hidden="true"
             className={cn(
-              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-background shadow-sm",
+              "absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-segment shadow-sm",
               "transition-transform duration-200 ease-out motion-reduce:transition-none",
               kind === "trending" && "translate-x-full",
             )}

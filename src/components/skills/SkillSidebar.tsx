@@ -21,7 +21,7 @@ import { useStarSkillDropTarget } from "@/components/skills/SkillDndLayer";
 
 function CountBadge({ count }: { count: number }) {
   return (
-    <span className="shrink-0 ml-2 text-[11px] text-muted-foreground bg-muted/70 px-2 py-0.5 rounded-full min-w-[1.75rem] text-center tabular-nums">
+    <span className="shrink-0 ml-2 text-[11px] text-muted-foreground px-1 py-0.5 min-w-[1.75rem] text-center tabular-nums">
       {count}
     </span>
   );
@@ -154,7 +154,7 @@ export function SkillSidebar({
     <TooltipProvider delayDuration={300}>
       <div className="w-[220px] h-full shrink-0 border-r border-border/60 bg-sidebar flex flex-col overflow-hidden">
         <div className="px-4 py-4">
-          <span className="text-sm font-medium tracking-wide uppercase text-muted-foreground">
+          <span className="text-[11px] font-semibold tracking-[0.08em] uppercase text-muted-foreground">
             {t("sidebar.title")}
           </span>
         </div>
@@ -163,10 +163,10 @@ export function SkillSidebar({
           <button
             onClick={() => onSelectCategory({ type: "all" })}
             className={cn(
-              "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+              "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
               isActive({ type: "all" })
-                ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                ? "bg-primary/10 text-primary font-medium"
+                : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
             )}
           >
             <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -180,12 +180,12 @@ export function SkillSidebar({
             ref={starDropRef}
             onClick={() => onSelectCategory({ type: "starred" })}
             className={cn(
-              "w-full px-4 py-2.5 flex items-center text-[13px] transition-all",
+              "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
               draggedSkill
-                ? "bg-primary/5 text-foreground border-l-2 border-l-primary ring-1 ring-inset ring-primary/25"
+                ? "bg-primary/10 text-primary font-medium ring-1 ring-inset ring-primary/25"
                 : isActive({ type: "starred" })
-                  ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                  : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
               starDropActive && canDropStar && "bg-primary/10 ring-primary/60",
             )}
           >
@@ -204,10 +204,10 @@ export function SkillSidebar({
             <button
               onClick={() => onSelectCategory({ type: "plugin" })}
               className={cn(
-                "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+                "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
                 isActive({ type: "plugin" })
-                  ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                  : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
               )}
             >
               <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -222,10 +222,10 @@ export function SkillSidebar({
             <button
               onClick={() => onSelectCategory({ type: "import" })}
               className={cn(
-                "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+                "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
                 isActive({ type: "import" })
-                  ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                  : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
               )}
             >
               <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -239,10 +239,10 @@ export function SkillSidebar({
           <button
             onClick={() => onSelectCategory({ type: "mine" })}
             className={cn(
-              "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+              "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
               isActive({ type: "mine" })
-                ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                ? "bg-primary/10 text-primary font-medium"
+                : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
             )}
           >
             <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -256,10 +256,10 @@ export function SkillSidebar({
             <button
               onClick={() => onSelectCategory({ type: "consistency" })}
               className={cn(
-                "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+                "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
                 isActive({ type: "consistency" })
-                  ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                  : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                  ? "bg-primary/10 text-primary font-medium"
+                  : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
               )}
             >
               <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -273,10 +273,10 @@ export function SkillSidebar({
           <button
             onClick={() => onSelectCategory({ type: "archived" })}
             className={cn(
-              "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors",
+              "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors",
               isActive({ type: "archived" })
-                ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                ? "bg-primary/10 text-primary font-medium"
+                : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
             )}
           >
             <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -291,8 +291,8 @@ export function SkillSidebar({
               onClick={() => setReposExpanded((v) => !v)}
               aria-expanded={reposExpanded}
               className={cn(
-                "w-full px-4 py-2.5 flex items-center text-[13px] transition-colors text-left",
-                "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                "mx-2 w-[calc(100%-1rem)] rounded-md px-2 py-2 flex items-center text-[13px] transition-colors text-left",
+                "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
               )}
             >
               <span className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -326,10 +326,10 @@ export function SkillSidebar({
                               })
                             }
                             className={cn(
-                              "w-full px-4 py-2 flex items-center text-[13px] transition-colors pl-8",
+                              "mx-2 w-[calc(100%-1rem)] rounded-md pr-2 py-2 flex items-center text-[13px] transition-colors pl-6",
                               isActive({ type: "repo", owner: repo.owner, name: repo.name })
-                                ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                                : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                                ? "bg-primary/10 text-primary font-medium"
+                                : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
                             )}
                           >
                             <span className="flex items-center min-w-0 flex-1">
@@ -347,10 +347,10 @@ export function SkillSidebar({
                     <button
                       onClick={() => onSelectCategory({ type: "unassigned" })}
                       className={cn(
-                        "w-full px-4 py-2 flex items-center text-[13px] transition-colors pl-8",
+                        "mx-2 w-[calc(100%-1rem)] rounded-md pr-2 py-2 flex items-center text-[13px] transition-colors pl-6",
                         isActive({ type: "unassigned" })
-                          ? "bg-primary/5 text-foreground border-l-2 border-l-primary"
-                          : "text-foreground/70 hover:bg-accent/50 hover:text-foreground",
+                          ? "bg-primary/10 text-primary font-medium"
+                          : "text-foreground/80 hover:bg-accent/70 hover:text-foreground",
                       )}
                     >
                       <span className="flex items-center min-w-0 flex-1">

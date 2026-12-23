@@ -172,7 +172,7 @@ export function LocalImportsDialog({ open, onOpenChange }: LocalImportsDialogPro
               type="button"
               className={cn(
                 "flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-                tab === "import" ? "bg-background shadow-sm" : "text-muted-foreground",
+                tab === "import" ? "bg-segment shadow-sm" : "text-muted-foreground",
               )}
               onClick={() => setTab("import")}
             >
@@ -183,7 +183,7 @@ export function LocalImportsDialog({ open, onOpenChange }: LocalImportsDialogPro
               type="button"
               className={cn(
                 "flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-                tab === "manage" ? "bg-background shadow-sm" : "text-muted-foreground",
+                tab === "manage" ? "bg-segment shadow-sm" : "text-muted-foreground",
               )}
               onClick={() => setTab("manage")}
             >

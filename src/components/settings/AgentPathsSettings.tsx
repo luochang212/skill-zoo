@@ -41,7 +41,7 @@ function PathRow({ info, storage = false }: { info: AgentPathInfo; storage?: boo
   return (
     <div className="flex items-center gap-3 p-4">
       <div className="w-7 shrink-0" aria-hidden="true" />
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/8">
         <Icon className={storage ? "h-4 w-4 text-primary" : "h-4 w-4 text-muted-foreground"} />
       </div>
       <div className="min-w-0 flex-1">
@@ -92,7 +92,7 @@ function DraggablePathRow({
         >
           <GripVertical className="h-4 w-4" />
         </button>
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/8">
           <FolderOpen className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="min-w-0 flex-1">
@@ -168,8 +168,8 @@ export function AgentPathsSettings() {
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2 border-b border-border/40 pb-2">
-        <FolderOpen className="h-4 w-4 text-[#a68252] dark:text-[#c7aa7c]" />
-        <h3 className="text-sm font-medium">{t("settings.agentPaths.title")}</h3>
+        <FolderOpen className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold">{t("settings.agentPaths.title")}</h3>
       </div>
       <p className="text-xs text-muted-foreground">{t("settings.agentPaths.summaryDescription")}</p>
 

@@ -163,7 +163,7 @@ export function SkillUpdateManagerDialog({
             type="button"
             className={cn(
               "flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-              tab === "updates" ? "bg-background shadow-sm" : "text-muted-foreground",
+              tab === "updates" ? "bg-segment shadow-sm" : "text-muted-foreground",
             )}
             onClick={() => setTab("updates")}
           >
@@ -174,7 +174,7 @@ export function SkillUpdateManagerDialog({
             type="button"
             className={cn(
               "flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-              tab === "history" ? "bg-background shadow-sm" : "text-muted-foreground",
+              tab === "history" ? "bg-segment shadow-sm" : "text-muted-foreground",
             )}
             onClick={() => setTab("history")}
           >

@@ -36,14 +36,14 @@ export function SkillCard({
       <button
         type="button"
         onClick={onOpen}
-        className={`text-left text-[14px] font-semibold leading-tight cursor-pointer hover:underline truncate ${viewMode === "grid" ? "text-foreground/92" : ""}`}
+        className={`text-left text-[14px] font-semibold leading-tight cursor-pointer hover:text-primary transition-colors truncate ${viewMode === "grid" ? "text-foreground/92" : ""}`}
       >
         {skill.name}
       </button>
       {skill.isMine && (
         <Badge
           variant="secondary"
-          className="text-[9px] px-1.5 py-0 h-4 bg-primary text-primary-foreground shrink-0"
+          className="text-[10px] px-1.5 py-0 h-4 bg-primary text-primary-foreground shrink-0"
         >
           {t("skill.mine")}
         </Badge>
@@ -70,12 +70,14 @@ export function SkillCard({
             aria-label={t("browse.selectRow", { name: skill.name })}
           />
         </div>
-        <div className="w-48 shrink-0 min-w-0 flex items-center gap-2">{title}</div>
-        <span className="flex-1 min-w-0 text-[13px] text-muted-foreground/80 truncate hidden @2xl/main:inline">
+        <div className="w-48 shrink-0 grow @2xl/main:grow-0 min-w-0 flex items-center gap-2">
+          {title}
+        </div>
+        <span className="flex-1 min-w-0 text-[13px] text-muted-foreground truncate hidden @2xl/main:inline">
           {repoLabel}
         </span>
 
-        <span className="w-28 shrink-0 text-[13px] text-muted-foreground/80 tabular-nums hidden @md/main:inline">
+        <span className="w-28 shrink-0 text-[13px] text-muted-foreground tabular-nums hidden @md/main:inline">
           {formatRelativeDate(skill.updatedAt)}
         </span>
         {star && (
@@ -86,8 +88,8 @@ export function SkillCard({
   }
 
   return (
-    <Card className="group h-full rounded-xl shadow-xs hover:shadow-[0_4px_8px_-2px_rgb(0_0_0/0.12)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.20)] dark:hover:shadow-[0_4px_8px_-2px_rgb(0_0_0/0.30)] hover:-translate-y-0.5 transition-all duration-200">
-      <CardHeader className="px-4 pt-4 pb-1">
+    <Card className="group h-full transition-colors hover:border-primary/40 focus-within:border-primary/50">
+      <CardHeader className="px-4 pt-3 pb-1">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">{title}</div>
           <div className="flex items-center gap-1 shrink-0">
@@ -98,7 +100,7 @@ export function SkillCard({
       </CardHeader>
       <CardContent className="px-4 pb-3 pt-0">
         {skill.description && (
-          <p className="text-[13px] text-foreground/55 line-clamp-2 mb-2 leading-relaxed">
+          <p className="text-[13px] text-muted-foreground line-clamp-2 mb-1 leading-5">
             {skill.description}
           </p>
         )}

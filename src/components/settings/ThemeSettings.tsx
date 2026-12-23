@@ -19,9 +19,9 @@ export function ThemeSettings() {
   const { t } = useTranslation();
 
   return (
-    <section className="space-y-2">
+    <section className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground">{t("settings.theme.description")}</p>
-      <div className="inline-flex gap-1 rounded-md border border-border bg-background p-1">
+      <div className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]">
         {themeOptionDefs.map((opt) => (
           <Button
             key={opt.value}
@@ -29,8 +29,8 @@ export function ThemeSettings() {
             size="sm"
             variant={theme === opt.value ? "default" : "ghost"}
             className={cn(
-              "min-w-[80px] gap-1.5",
-              theme !== opt.value && "text-muted-foreground hover:text-foreground hover:bg-muted",
+              "h-8 min-w-[80px] gap-1.5 text-[13px]",
+              theme !== opt.value && "text-muted-foreground hover:text-foreground hover:bg-card/50",
             )}
             onClick={(e) => setTheme(opt.value, e)}
           >

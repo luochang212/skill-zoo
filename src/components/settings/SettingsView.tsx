@@ -41,17 +41,17 @@ export function SettingsView({
   return (
     <div className="flex h-full">
       <ScrollArea className="flex-1">
-        <div className="p-6">
+        <div className="mx-auto max-w-5xl p-6">
           <div className="space-y-6">
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex h-9 items-center justify-between gap-3 border-b border-border/40 pb-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  <Palette className="h-4 w-4 text-[#927bad] dark:text-[#b6a2cd]" />
-                  <h3 className="text-sm font-medium">{t("settings.appearance")}</h3>
+                  <Palette className="h-4 w-4 text-primary" />
+                  <h3 className="text-sm font-semibold">{t("settings.appearance")}</h3>
                 </div>
                 <AppUpdateShortcut />
               </div>
-              <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
+              <div className="rounded-lg border border-border bg-card p-4 space-y-3">
                 <ThemeSettings />
                 <div className="border-t border-border/30 pt-3">
                   <LanguageSettings />
@@ -70,10 +70,10 @@ export function SettingsView({
 
             <AgentPathsSettings />
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center gap-2 border-b border-border/40 pb-2">
-                <PlugZap className="h-4 w-4 text-[#a66f82] dark:text-[#c49aaa]" />
-                <h3 className="text-sm font-medium">{t("settings.advanced.title")}</h3>
+                <PlugZap className="h-4 w-4 text-primary" />
+                <h3 className="text-sm font-semibold">{t("settings.advanced.title")}</h3>
               </div>
               <AiSettingsRows />
               <GitHubTokenSettings open={githubTokenOpen} onOpenChange={setGithubTokenOpen} />

@@ -401,9 +401,7 @@ function SkillUsageDialog({
                 onClick={() => setRange(item)}
                 className={cn(
                   "flex h-8 flex-1 items-center justify-center gap-1.5 rounded px-2 text-xs font-medium transition-colors",
-                  range === item
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground",
+                  range === item ? "bg-segment text-foreground shadow-sm" : "text-muted-foreground",
                 )}
               >
                 {t(`settings.skillCompanion.usageRanges.${item}`)}
@@ -567,10 +565,10 @@ function SkillUsageSettingsCard({
 
   return (
     <>
-      <div className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50">
+      <div className="group flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-            <BarChart3 className="h-4 w-4 text-emerald-500" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/8">
+            <BarChart3 className="h-4 w-4 text-primary" />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <p className="text-sm font-medium leading-none">
@@ -1047,13 +1045,13 @@ export function SkillCompanionSettings({
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2 border-b border-border/40 pb-2">
-        <Activity className="h-4 w-4 text-emerald-500" />
-        <h3 className="text-sm font-medium">{t("settings.skillCompanion.title")}</h3>
+        <Activity className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold">{t("settings.skillCompanion.title")}</h3>
       </div>
-      <div className="group flex items-center justify-between gap-4 rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50">
+      <div className="group flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-            <Copy className="h-4 w-4 text-emerald-500" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/8">
+            <Copy className="h-4 w-4 text-primary" />
           </div>
           <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium leading-none">

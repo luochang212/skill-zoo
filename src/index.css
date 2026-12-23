@@ -6,7 +6,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --default-transition-duration: 140ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   --color-border: hsl(var(--border));
+  --color-segment: hsl(var(--segment));
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
   --color-background: hsl(var(--background));
@@ -42,61 +46,49 @@
      script pins a single scheme; pinning one here made a failed JS path render a
      dark canvas with light native widgets. */
   color-scheme: light dark;
-  --background: 30 20% 98%;
-  --foreground: 25 15% 12%;
+  --background: 160 10% 98%;
+  --foreground: 165 12% 13%;
   --card: 0 0% 100%;
-  --card-foreground: 0 0% 3.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 0 0% 3.9%;
-  --primary: 25 30% 18%;
-  --primary-foreground: 30 30% 95%;
-  --secondary: 0 0% 96.1%;
-  --secondary-foreground: 0 0% 9%;
-  --muted: 0 0% 96.1%;
-  --muted-foreground: 25 10% 48%;
-  --accent: 0 0% 96.1%;
-  --accent-foreground: 0 0% 9%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 25 15% 90%;
-  --input: 25 15% 90%;
-  --ring: 25 15% 12%;
-  --sidebar: 30 15% 95%;
-  --sidebar-foreground: 25 15% 12%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --segment: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: 163 44% 27%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 160 10% 93%;
+  --secondary-foreground: var(--foreground);
+  --muted: 160 8% 93%;
+  --muted-foreground: 165 6% 39%;
+  --accent: 156 14% 89%;
+  --accent-foreground: var(--foreground);
+  --destructive: 355 68% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 160 8% 88%;
+  --input: 160 8% 82%;
+  --ring: 163 45% 36%;
+  --sidebar: 156 12% 95%;
+  --sidebar-foreground: var(--foreground);
   --radius: 0.625rem;
 }
 
 .dark {
   color-scheme: dark;
-  /* editor background. This is the deepest canvas. */
-  --background: 0 0% 11.8%;
-  /* Dark+ editor foreground */
-  --foreground: 0 0% 83.1%;
-  /* sideBar / editorWidget. Primary chrome surface. */
-  --card: 240 1.3% 14.7%;
-  --card-foreground: 0 0% 83.1%;
-  /* Popovers match card level and are differentiated by shadow, not background */
-  --popover: 240 1.3% 14.7%;
-  --popover-foreground: 0 0% 83.1%;
-  --primary: 0 0% 91%;
-  --primary-foreground: 0 0% 10%;
-  /* activityBar */
-  --secondary: 0 0% 20%;
-  --secondary-foreground: 0 0% 83.1%;
-  /* tab.inactiveBackground */
-  --muted: 0 0% 17.6%;
-  --muted-foreground: 0 0% 100% / 0.5;
-  /* titleBar */
-  --accent: 0 0% 23.5%;
-  --accent-foreground: 0 0% 83.1%;
-  --destructive: 0 63% 35%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 100% / 0.1;
-  --input: 0 0% 100% / 0.07;
-  --ring: 0 0% 100% / 0.5;
-  /* Sidebar. Darker than content (WeChat-style frame) */
-  --sidebar: 0 0% 9.5%;
-  --sidebar-foreground: 0 0% 83.1%;
+  --background: 165 6% 10%;
+  --foreground: 156 10% 92%;
+  --card: 165 5% 13%;
+  --popover: 165 5% 16%;
+  --segment: 165 4% 28%;
+  --primary: 157 38% 70%;
+  --primary-foreground: 164 44% 10%;
+  --secondary: 165 5% 21%;
+  --muted: 165 5% 17%;
+  --muted-foreground: 156 5% 68%;
+  --accent: 160 7% 23%;
+  --destructive: 355 65% 47%;
+  --border: 165 4% 22%;
+  --input: 165 4% 30%;
+  --ring: var(--primary);
+  --sidebar: 165 7% 8%;
 }
 
 @layer base {
@@ -179,6 +171,21 @@
   html,
   body {
     @apply bg-background text-foreground;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.22);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --default-transition-duration: 0s;
+    }
   }
 }
 
@@ -297,14 +304,11 @@ textarea,
   .rainbow-text {
     background: linear-gradient(
       90deg,
-      #c882b4,
-      #eb5f57,
-      #f58b57,
-      #fac35f,
-      #91c882,
-      #82aadc,
-      #9b82c8,
-      #c882b4
+      hsl(var(--primary)),
+      hsl(var(--foreground)),
+      hsl(var(--primary)),
+      hsl(var(--foreground)),
+      hsl(var(--primary))
     );
     background-size: 200% 100%;
     -webkit-background-clip: text;
@@ -314,11 +318,11 @@ textarea,
   }
 
   .rainbow-text-initial {
-    animation: rainbow-flow 3s linear 2 forwards;
+    animation: rainbow-flow 1.2s ease-out 1 forwards;
   }
 
   .rainbow-text-animate {
-    animation: rainbow-flow 3s linear 1 forwards;
+    animation: rainbow-flow 1.2s ease-out 1 forwards;
   }
 }
 

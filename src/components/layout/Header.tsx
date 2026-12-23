@@ -37,10 +37,10 @@ export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions 
 
   return (
     <header
-      className="relative border-b border-border/60 bg-background/80 backdrop-blur-sm shrink-0 select-none"
+      className="relative border-b border-border/60 bg-card shrink-0 select-none"
       onMouseDown={onDragMouseDown}
     >
-      <div className={cn("h-[4.5rem] px-5", windows && "pr-1")}>
+      <div className={cn("h-16 px-5", windows && "pr-1")}>
         {hideTabs ? (
           <div className={cn("flex items-center justify-between h-full", logoInset)}>
             <h1
@@ -91,7 +91,7 @@ export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions 
               </h1>
             </div>
             <div className="flex items-center justify-center">
-              <div className="inline-flex items-center bg-muted rounded-lg p-1 gap-1 shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]">
+              <div className="inline-flex items-center bg-muted rounded-lg p-[3px] gap-0.5">
                 {tabKeys.map((tab) => (
                   <button
                     key={tab.id}
@@ -100,10 +100,10 @@ export function Header({ view, onViewChange, hideTabs, onDragMouseDown, actions 
                       onViewChange(tab.id);
                     }}
                     className={cn(
-                      "px-4 py-2 h-8 text-sm leading-none rounded-md transition-all duration-200",
+                      "px-4 h-8 text-[13px] font-medium leading-none rounded-md transition-colors",
                       view === tab.id
-                        ? "bg-background text-foreground font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.06)]"
-                        : "text-muted-foreground font-medium hover:text-foreground",
+                        ? "bg-segment text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground hover:bg-card/50",
                     )}
                   >
                     {t(tab.key)}

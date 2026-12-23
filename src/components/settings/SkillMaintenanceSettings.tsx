@@ -164,15 +164,15 @@ export function SkillMaintenanceSettings({
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2 pb-2 border-b border-border/40">
-        <Wrench className="h-4 w-4 text-blue-500" />
-        <h3 className="text-sm font-medium">{t("settings.maintenance.title")}</h3>
+        <Wrench className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold">{t("settings.maintenance.title")}</h3>
       </div>
 
-      <div className="space-y-4">
-        <div className="group flex items-center justify-between rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50">
+      <div className="space-y-3">
+        <div className="group flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-              <RefreshCw className="h-4 w-4 text-blue-500" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/8">
+              <RefreshCw className="h-4 w-4 text-primary" />
             </div>
             <div className="space-y-1">
               <p className="text-sm font-medium leading-none">{updateSummary}</p>
@@ -216,10 +216,10 @@ export function SkillMaintenanceSettings({
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50">
+        <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-              <FolderInput className="h-4 w-4 text-blue-500" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/8">
+              <FolderInput className="h-4 w-4 text-primary" />
             </div>
             <div className="space-y-1">
               <p className="text-sm font-medium leading-none">
@@ -239,10 +239,10 @@ export function SkillMaintenanceSettings({
           </Button>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card/50 p-4 transition-colors hover:bg-muted/50 group">
+        <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:border-primary/25 group">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-background ring-1 ring-border">
-              <Trash2 className="h-4 w-4 text-blue-500" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/8">
+              <Trash2 className="h-4 w-4 text-primary" />
             </div>
             <div className="space-y-1">
               <p className="text-sm font-medium leading-none">
@@ -306,7 +306,7 @@ export function SkillMaintenanceSettings({
         </div>
 
         <ToggleRow
-          icon={<Wrench className="h-4 w-4 text-blue-500" />}
+          icon={<Wrench className="h-4 w-4 text-primary" />}
           title={t("settings.maintenance.showNonSsot")}
           description={t("settings.maintenance.showNonSsotDesc")}
           checked={showNonSsot ?? true}
@@ -314,7 +314,7 @@ export function SkillMaintenanceSettings({
         />
 
         <ToggleRow
-          icon={<Puzzle className="h-4 w-4 text-blue-500" />}
+          icon={<Puzzle className="h-4 w-4 text-primary" />}
           title={t("settings.pluginsDiscovery.title")}
           description={t("settings.pluginsDiscovery.desc")}
           checked={

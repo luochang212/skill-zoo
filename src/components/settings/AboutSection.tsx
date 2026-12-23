@@ -43,18 +43,18 @@ export function AboutSection() {
   return (
     <section className="space-y-4">
       <div className="flex items-center gap-2 pb-2 border-b border-border/40">
-        <Info className="h-4 w-4 text-emerald-500" />
-        <h3 className="text-sm font-medium">{t("settings.about.title")}</h3>
+        <Info className="h-4 w-4 text-primary" />
+        <h3 className="text-sm font-semibold">{t("settings.about.title")}</h3>
       </div>
 
-      <div className="rounded-xl border border-[#e8dfd2] bg-card/50 bg-[radial-gradient(ellipse_420px_160px_at_left_center,rgba(190,139,63,0.09),transparent)] p-5 dark:border-border dark:bg-card dark:bg-none">
+      <div className="rounded-lg border border-border bg-card p-5">
         <div className="flex items-center gap-3">
           <img src={logoUrl} alt="Skill Zoo" className="h-10 w-10 rounded-xl" />
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-1.5">
               <h4 className="text-base font-semibold">Skill Zoo</h4>
               {version && (
-                <span className="text-[11px] text-muted-foreground/50 font-mono font-medium tabular-nums">
+                <span className="text-[11px] text-muted-foreground font-mono font-medium tabular-nums">
                   v{version}
                 </span>
               )}

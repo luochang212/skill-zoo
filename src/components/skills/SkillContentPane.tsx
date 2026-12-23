@@ -571,7 +571,7 @@ export const SkillContentPane = memo(function SkillContentPane({
 
         {readOnly || isViewOnlyFile ? (
           <span className="inline-flex items-center bg-muted rounded-xl p-0.5 gap-0.5">
-            <span className="px-2.5 py-1 h-6 text-[11px] rounded-lg font-medium inline-flex items-center gap-1 bg-background text-foreground shadow-sm">
+            <span className="px-2.5 py-1 h-6 text-[11px] rounded-lg font-medium inline-flex items-center gap-1 bg-segment text-foreground shadow-sm">
               <Eye className="h-3 w-3" />
               {t("skill.view")}
             </span>
@@ -603,7 +603,7 @@ export const SkillContentPane = memo(function SkillContentPane({
                 className={cn(
                   "px-2.5 py-1 h-6 text-[11px] rounded-lg font-medium inline-flex items-center gap-1 transition-all duration-200",
                   effectiveActiveTab === id
-                    ? "bg-background text-foreground shadow-sm"
+                    ? "bg-segment text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >

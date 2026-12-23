@@ -145,7 +145,7 @@ function ListHeader({
           />
         )}
       </div>
-      {headerBtn("name", t("installed.nameColumn"), "w-48 shrink-0")}
+      {headerBtn("name", t("installed.nameColumn"), "w-48 shrink-0 grow @2xl/main:grow-0")}
       {headerBtn("repo", t("installed.repoColumn"), "flex-1 min-w-0 hidden @2xl/main:flex")}
       {headerBtn("updatedAt", dateLabel, "w-28 shrink-0 hidden @md/main:flex")}
       <div className="w-8 shrink-0 hidden @lg/main:block" />
@@ -251,7 +251,7 @@ function SkeletonToolbar({ viewMode, agentCount }: { viewMode: ViewMode; agentCo
   const pillCount = Math.max(2, Math.min(agentCount + 1, 5));
 
   return (
-    <div className="flex items-center gap-3 mb-6">
+    <div className="flex items-center gap-3 mb-4">
       <Skeleton className="h-9 w-64 max-w-xs rounded-md" />
       <div className="flex flex-1 min-w-0 gap-0.5">
         {Array.from({ length: pillCount }).map((_, i) => (
@@ -261,10 +261,10 @@ function SkeletonToolbar({ viewMode, agentCount }: { viewMode: ViewMode; agentCo
       <div className="flex-1" />
       <div className="inline-flex items-center bg-muted rounded-lg p-1 gap-1">
         <Skeleton
-          className={`h-6 w-6 rounded-md ${viewMode === "grid" ? "bg-background shadow-sm" : ""}`}
+          className={`h-6 w-6 rounded-md ${viewMode === "grid" ? "bg-segment shadow-sm" : ""}`}
         />
         <Skeleton
-          className={`h-6 w-6 rounded-md ${viewMode === "list" ? "bg-background shadow-sm" : ""}`}
+          className={`h-6 w-6 rounded-md ${viewMode === "list" ? "bg-segment shadow-sm" : ""}`}
         />
       </div>
     </div>
@@ -275,7 +275,7 @@ function SkeletonGrid() {
   const { ref, count } = useSkeletonCount(245, 112, 16);
   return (
     <div ref={ref} className="h-full overflow-hidden">
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-4 pt-1 pb-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-3 pt-1 pb-3">
         {Array.from({ length: count }).map((_, i) => (
           <div key={i} aria-hidden="true" className="skeleton-card h-[112px] px-4 pt-4 pb-3">
             <div className="flex h-7 items-center justify-between gap-4">
@@ -305,7 +305,7 @@ function SkeletonList({ showStar }: { showStar: boolean }) {
         <div className="w-8 shrink-0 flex justify-center">
           <Skeleton className="h-4 w-4 rounded" />
         </div>
-        <Skeleton className="h-3 w-48 shrink-0" />
+        <Skeleton className="h-3 w-48 shrink-0 grow @2xl/main:grow-0" />
         <Skeleton className="h-3 flex-1 min-w-0 hidden @2xl/main:block" />
         <Skeleton className="h-3 w-28 shrink-0 hidden @md/main:block" />
         <div className="w-8 shrink-0 hidden @lg/main:block" />
@@ -315,7 +315,7 @@ function SkeletonList({ showStar }: { showStar: boolean }) {
           <div className="w-8 shrink-0 flex justify-center">
             <Skeleton className="h-4 w-4 rounded" />
           </div>
-          <div className="w-48 shrink-0 min-w-0 flex items-center gap-2">
+          <div className="w-48 shrink-0 grow @2xl/main:grow-0 min-w-0 flex items-center gap-2">
             <Skeleton className={cn("h-2.5", titleWidths[i % titleWidths.length])} />
             {i % 4 === 0 && <Skeleton className="h-4 w-8 rounded-full shrink-0" />}
           </div>
@@ -790,17 +790,23 @@ export const InstalledSkills = memo(function InstalledSkills({
       <div className="flex flex-col flex-1 min-w-0">
         <div className="flex-1 min-h-0 p-6 pb-0 flex flex-col relative">
           {category.type !== "consistency" && (
-            <div className="flex items-center gap-3 mb-6">
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("installed.searchPlaceholder")}
-                aria-label={t("installed.searchPlaceholder")}
-                className="h-9 w-[clamp(8rem,24%,20rem)] shrink-0 text-[13px] rounded-md border border-input bg-background px-3 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-              />
+            <div className="flex items-center gap-3 mb-4">
+              <div className="relative w-[clamp(9.5rem,24%,20rem)] shrink-0">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t("installed.searchPlaceholder")}
+                  aria-label={t("installed.searchPlaceholder")}
+                  className="h-9 w-full text-[13px] rounded-md border border-input bg-card pl-8 pr-2 placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+              </div>
               <div className="flex flex-1 min-w-0 gap-0.5">
                 <button
                   onClick={() => setAgentFilter("all")}
@@ -829,9 +835,9 @@ export const InstalledSkills = memo(function InstalledSkills({
               >
                 <span
                   className={cn(
-                    "p-1.5 rounded-md transition-all duration-200",
+                    "p-1.5 rounded-md transition-colors",
                     viewMode === "grid"
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-segment text-foreground shadow-sm"
                       : "text-muted-foreground",
                   )}
                 >
@@ -839,9 +845,9 @@ export const InstalledSkills = memo(function InstalledSkills({
                 </span>
                 <span
                   className={cn(
-                    "p-1.5 rounded-md transition-all duration-200",
+                    "p-1.5 rounded-md transition-colors",
                     viewMode === "list"
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-segment text-foreground shadow-sm"
                       : "text-muted-foreground",
                   )}
                 >
@@ -914,7 +920,7 @@ export const InstalledSkills = memo(function InstalledSkills({
                     <div
                       className={
                         viewMode === "grid"
-                          ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-4 pt-1 pb-3"
+                          ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,245px),1fr))] gap-3 pt-1 pb-3"
                           : "flex flex-col"
                       }
                     >
