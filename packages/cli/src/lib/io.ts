@@ -54,18 +54,19 @@ export async function writeTextAtomic(filePath: string, content: string): Promis
   const parent = path.dirname(filePath);
   await ensureDir(parent);
   const tmpPath = path.join(parent, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
-  const file = await fs.open(tmpPath, "w");
+  const file = await fs.open(tmpPath, "wx");
   try {
-    await file.writeFile(content);
-    await file.sync();
-  } finally {
-    await file.close();
+    try {
+      await file.writeFile(content);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await fs.rename(tmpPath, filePath);
+  } catch (error) {
+    await fs.rm(tmpPath, { force: true });
+    throw error;
   }
-  await fs.rename(tmpPath, filePath);
-}
-
-export async function removePath(filePath: string): Promise<void> {
-  await fs.rm(filePath, { recursive: true, force: true });
 }
 
 export async function movePath(source: string, destination: string): Promise<void> {
@@ -92,7 +93,7 @@ export async function restoreSnapshot(snapshot: FileSnapshot): Promise<void> {
   if (snapshot.exists) {
     await writeTextAtomic(snapshot.path, snapshot.content ?? "");
   } else {
-    await removePath(snapshot.path);
+    await fs.rm(snapshot.path, { force: true });
   }
 }
 
@@ -115,11 +116,11 @@ export async function pathStartsWith(candidate: string, root: string): Promise<b
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-export async function assertAgentLinkAvailable(linkPath: string, targetPath: string): Promise<void> {
+export async function agentLinkNeedsCreation(linkPath: string, targetPath: string): Promise<boolean> {
   const existing = await lstatSafe(linkPath);
-  if (!existing) return;
-  const isLink = await isSymlinkOrJunction(linkPath);
-  if (isLink && await pathsEqual(linkPath, targetPath)) return;
+  if (!existing) return true;
+  const isLink = existing.isSymbolicLink();
+  if (isLink && await pathsEqual(linkPath, targetPath)) return false;
   const hint = isLink
     ? "it points at a different target; remove it or repair it with `skill-zoo doctor fix`"
     : "move or remove it first";
@@ -127,8 +128,7 @@ export async function assertAgentLinkAvailable(linkPath: string, targetPath: str
 }
 
 export async function createAgentLink(linkPath: string, targetPath: string): Promise<boolean> {
-  await assertAgentLinkAvailable(linkPath, targetPath);
-  if (await lstatSafe(linkPath)) return false;
+  if (!(await agentLinkNeedsCreation(linkPath, targetPath))) return false;
   await ensureDir(path.dirname(linkPath));
   await fs.symlink(targetPath, linkPath, process.platform === "win32" ? "junction" : "dir");
   return true;
@@ -136,7 +136,7 @@ export async function createAgentLink(linkPath: string, targetPath: string): Pro
 
 export async function replaceAgentLink(linkPath: string, targetPath: string): Promise<boolean> {
   if (await isSymlinkOrJunction(linkPath)) {
-    await removePath(linkPath);
+    await fs.unlink(linkPath);
   }
   return createAgentLink(linkPath, targetPath);
 }
@@ -145,10 +145,15 @@ export function normalizePath(filePath: string): string {
   return filePath.replace(/\\/g, "/");
 }
 
-export async function removeAgentLink(linkPath: string): Promise<boolean> {
-  if (!(await isSymlinkOrJunction(linkPath))) {
-    return false;
-  }
-  await removePath(linkPath);
+export async function agentLinkMatches(linkPath: string, target: string): Promise<boolean> {
+  if (!(await isSymlinkOrJunction(linkPath))) return false;
+  if (await pathsEqual(linkPath, target)) return true;
+  const raw = await fs.readlink(linkPath);
+  return path.resolve(path.dirname(linkPath), raw) === path.resolve(target);
+}
+
+export async function removeAgentLink(linkPath: string, target: string): Promise<boolean> {
+  if (!(await agentLinkMatches(linkPath, target))) return false;
+  await fs.unlink(linkPath);
   return true;
 }

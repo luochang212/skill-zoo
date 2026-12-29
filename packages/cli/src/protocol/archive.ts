@@ -99,6 +99,7 @@ export async function archiveSkillRefs(
         continue;
       }
 
+      if (result.archived.includes(item.skill.id)) throw new CliError("Skill already included in this batch.");
       const changes = await planArchive(home, item.skill);
       result.changes.push(...changes);
       if (!options.dryRun) {
@@ -121,6 +122,7 @@ export async function restoreArchiveIds(
   const result: RestoreResult = { restored: [], failed: [], changes: [] };
   const schemaError = await getWritableSchemaError(home);
 
+  const reserved = new Set<string>();
   for (const archiveId of archiveIds) {
     try {
       validateSimpleId(archiveId, "archive id");
@@ -136,10 +138,15 @@ export async function restoreArchiveIds(
       }
 
       const changes = await planRestore(home, archiveId);
+      const targets = changes.flatMap((change) =>
+        change.action === "move" && change.target ? [change.target] :
+          change.action === "create-link" ? [change.path] : []);
+      if (targets.some((target) => reserved.has(target))) throw new CliError("Restore destination already used in this batch.");
       result.changes.push(...changes);
       if (!options.dryRun) {
         await restoreOne(home, archiveId);
       }
+      for (const target of targets) reserved.add(target);
       result.restored.push(archiveId);
       if (skipped.length) result.skippedAgents = [...new Set([...(result.skippedAgents ?? []), ...skipped])];
     } catch (error) {
@@ -161,6 +168,9 @@ export function makeArchiveId(skillId: string, directory: string): string {
 }
 
 async function planArchive(home: string | undefined, skill: InstalledSkill): Promise<Change[]> {
+  if (skill.origin === "external") {
+    throw new CliError("External imports cannot be archived because their source folders are owned by the user.");
+  }
   const homePath = skill.homePath;
   if (!homePath || !(await pathExists(homePath)) || (await isSymlinkOrJunction(homePath))) {
     throw new CliError(`Skill home path is not an archiveable directory: ${homePath ?? "(missing)"}`);
@@ -204,9 +214,6 @@ async function planArchive(home: string | undefined, skill: InstalledSkill): Pro
 async function archiveOne(home: string | undefined, skill: InstalledSkill): Promise<void> {
   const paths = getPaths(home);
   const homePath = skill.homePath;
-  if (skill.origin === "external") {
-    throw new CliError("External imports cannot be archived because their source folders are owned by the user.");
-  }
   if (!homePath) {
     throw new CliError("Skill has no physical home path, cannot archive");
   }
@@ -245,7 +252,7 @@ async function archiveOne(home: string | undefined, skill: InstalledSkill): Prom
         continue;
       }
       const linkPath = path.join(agentDir, agentLinkName(skill.directory));
-      if ((await pathsEqual(linkPath, homePath)) && (await removeAgentLink(linkPath))) {
+      if (await removeAgentLink(linkPath, homePath)) {
         removedAgents.push(agent);
       }
     }
@@ -428,8 +435,7 @@ async function restoreOne(home: string | undefined, archiveId: string): Promise<
         );
       }
 
-      await createAgentLink(linkPath, restorePath);
-      restoredAgents.push(agent);
+      if (await createAgentLink(linkPath, restorePath)) restoredAgents.push(agent);
     }
 
     delete manifest.skills[archiveId];
@@ -530,7 +536,7 @@ async function rollbackRestore(
     const agentDir = getAgentSkillsDir(home, agent);
     if (agentDir) {
       const linkPath = path.join(agentDir, agentLinkName(archived.directory));
-      await removeAgentLink(linkPath).catch(error => failures.push(`${linkPath}: ${messageFromError(error)}`));
+      await removeAgentLink(linkPath, restorePath).catch(error => failures.push(`${linkPath}: ${messageFromError(error)}`));
     }
   }
 

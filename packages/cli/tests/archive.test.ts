@@ -189,6 +189,21 @@ describe("archive and restore", () => {
     }
   });
 
+  it("reserves archive and restore targets for the whole batch", async () => {
+    const { home, skillId } = await createInstalledSkillFixture();
+    const archiveId = makeArchiveId(skillId, "code-audit");
+    for (const dryRun of [true, false]) {
+      const result = await archiveSkillRefs(home, ["code-audit", skillId], { dryRun });
+      expect(result.archived).toEqual([skillId]);
+      expect(result.failed.map(({ ref }) => ref)).toEqual([skillId]);
+    }
+    for (const dryRun of [true, false]) {
+      const result = await restoreArchiveIds(home, [archiveId, archiveId], { dryRun });
+      expect(result.restored).toEqual([archiveId]);
+      expect(result.failed.map(({ ref }) => ref)).toEqual([archiveId]);
+    }
+  });
+
   it("dry-runs archive without writing files", async () => {
     const { home, skillDir } = await createInstalledSkillFixture();
 
@@ -300,7 +315,10 @@ describe("archive and restore", () => {
     });
     await rebuildCache(home);
 
+    const preview = await archiveSkillRefs(home, ["external:demo-a1b2c3d4"], { dryRun: true });
     const result = await archiveSkillRefs(home, ["external:demo-a1b2c3d4"]);
+    expect(preview).toEqual(result);
+    expect(preview.changes).toEqual([]);
 
     expect(result.archived).toEqual([]);
     expect(result.failed[0]?.error).toContain("External imports cannot be archived");

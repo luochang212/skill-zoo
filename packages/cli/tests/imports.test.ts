@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runCli } from "../src/cli.js";
 import { getPaths } from "../src/protocol/paths.js";
 import {
@@ -256,6 +256,26 @@ describe("scanExternalImportFolder", () => {
 });
 
 describe("importExternalSkills", () => {
+  it.each([
+    ["a/demo", "b/demo"],
+    ["a/demo", "a/demo"],
+    ["a/demo", "b/other"],
+    ["a/demo", "b/other", "c/demo"],
+  ])("plans the same batch as it applies starting at %s", async (...names) => {
+    const home = await makeTempHome();
+    const sources = names.map((name) => path.join(home, name));
+    for (const source of sources) await writeSkill(source, "name: Utils");
+    const run = (dryRun: boolean) => importExternalSkills(home, sources, ["claude-code"], { dryRun });
+    const preview = await run(true);
+    const applied = await run(false);
+    expect(preview.failed.map((item) => item.ref)).toEqual(applied.failed.map((item) => item.ref));
+    expect(preview.added.length).toEqual(applied.added.length);
+    expect(preview.changes).toEqual(applied.changes);
+    const targets = preview.changes.filter((item) => item.action === "create-link").map((item) => item.path);
+    expect(targets).toEqual([...new Set(targets)]);
+    expect(applied.added).toEqual([...new Set(applied.added)]);
+  });
+
   it("dry-run returns planned changes without writing", async () => {
     const home = await makeTempHome();
     const sourcePath = path.join(home, "private", "utils");
@@ -305,6 +325,7 @@ describe("importExternalSkills", () => {
     expect(result.added).toEqual([]);
     expect(result.failed).toHaveLength(1);
     expect(result.failed[0]?.error).toContain("SKILL.md");
+    expect(result.changes).toEqual([]);
   });
 
   it("fails for unknown agent", async () => {
@@ -323,7 +344,10 @@ describe("importExternalSkills", () => {
     const first = await importExternalSkills(home, [sourcePath], ["claude-code"]);
     const firstId = first.added[0];
 
+    const preview = await importExternalSkills(home, [sourcePath], ["claude-code", "codex"], { dryRun: true });
+    expect(preview.changes.filter((item) => item.action === "create-link").map((item) => item.path)).toEqual([path.join(home, ".codex", "skills", "utils")]);
     const second = await importExternalSkills(home, [sourcePath], ["claude-code"]);
+    expect(second.changes.filter((item) => item.action === "create-link")).toEqual([]);
     expect(second.added).toHaveLength(1);
     expect(second.added[0]).toBe(firstId);
   });
@@ -690,6 +714,38 @@ describe("CLI imports commands", () => {
 });
 
 describe("import collision safety", () => {
+  it.each(["link", "directory", "temporary", "cache", "registry"])("protects %s when publishing the cache fails", async (kind) => {
+    const home = await makeTempHome();
+    const paths = getPaths(home);
+    const source = path.join(home, "private", "demo");
+    const other = path.join(home, "other");
+    const link = path.join(home, ".claude", "skills", "demo");
+    await writeSkill(source, "name: Demo");
+    await writeSkill(other, "name: Other");
+    const rename = fs.rename.bind(fs);
+    const failure = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (to !== paths.skillsCacheFile) return rename(from, to);
+      if (kind === "link") {
+        await fs.unlink(link);
+        await createDirLink(other, link);
+      }
+      if (kind === "directory") await writeSkill(paths.skillsCacheFile, "name: Preserved");
+      if (kind === "cache") await fs.writeFile(paths.skillsCacheFile, "concurrent cache");
+      if (kind === "registry") await writeJson(paths.externalImportsFile, { version: 1, imports: {}, concurrent: true });
+      throw new Error("Cache unavailable");
+    });
+    try {
+      await expect(importExternalSkills(home, [source], ["claude-code"])).rejects.toThrow("Cache unavailable");
+      if (kind === "cache") expect(await fs.readFile(paths.skillsCacheFile, "utf8")).toBe("concurrent cache");
+      if (kind === "registry") expect(await readExternalImports(home)).toMatchObject({ concurrent: true });
+      if (kind === "link") expect(await fs.realpath(link)).toEqual(await fs.realpath(other));
+      if (kind === "directory") expect(await fs.readFile(path.join(paths.skillsCacheFile, "SKILL.md"), "utf8")).toContain("Preserved");
+      if (kind === "temporary") expect((await fs.readdir(paths.appConfigDir)).filter((file) => file.endsWith(".tmp"))).toEqual([]);
+    } finally {
+      failure.mockRestore();
+    }
+  });
+
   it("rejects a real agent directory before creating any selected links", async () => {
     const home = await makeTempHome();
     const source = path.join(home, "private", "demo");

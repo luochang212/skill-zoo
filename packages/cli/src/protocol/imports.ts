@@ -1,15 +1,16 @@
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import { CliError } from "../lib/errors.js";
+import { CliError, messageFromError } from "../lib/errors.js";
 import {
   createAgentLink,
-  assertAgentLinkAvailable,
+  agentLinkNeedsCreation,
   isSymlinkOrJunction,
   lstatSafe,
   normalizePath,
   pathExists,
-  pathsEqual,
+  agentLinkMatches,
   pathStartsWith,
   realpathOrOriginal,
   removeAgentLink,
@@ -27,7 +28,7 @@ import {
   readLock,
   writeExternalImports,
 } from "./store.js";
-import type { BatchFailure, Change, ExternalImportEntry } from "./types.js";
+import type { BatchFailure, Change, ExternalImportEntry, ExternalImports } from "./types.js";
 
 export type ImportStatus = "valid" | "source-missing" | "skill-missing";
 
@@ -133,28 +134,13 @@ async function detectLinkedAgents(
   sourcePath: string,
 ): Promise<string[]> {
   const linked: string[] = [];
-  const resolvedSource = path.resolve(sourcePath);
 
   for (const agent of getAgents(home)) {
     const agentDir = getAgentSkillsDir(home, agent.id);
     if (!agentDir) continue;
 
     const linkPath = path.join(agentDir, agentLinkName(directory));
-    if (!(await isSymlinkOrJunction(linkPath))) continue;
-
-    if (await pathsEqual(linkPath, sourcePath)) {
-      linked.push(agent.id);
-      continue;
-    }
-
-    try {
-      const rawTarget = await fs.readlink(linkPath);
-      const resolvedTarget = path.resolve(path.dirname(linkPath), rawTarget);
-      if (resolvedTarget === resolvedSource) {
-        linked.push(agent.id);
-      }
-    } catch {
-    }
+    if (await agentLinkMatches(linkPath, sourcePath)) linked.push(agent.id);
   }
   return linked;
 }
@@ -277,9 +263,7 @@ export async function importExternalSkills(
     }
   }
 
-  const allAgentDirs = agents
-    .map((id) => ({ id, dir: getAgentSkillsDir(home, id) }))
-    .filter((a) => a.dir != null) as { id: string; dir: string }[];
+  const allAgentDirs = new Set(agents.map((id) => getAgentSkillsDir(home, id)).filter((dir) => dir != null));
 
   const paths = getPaths(home);
   const lock = await readLock(home);
@@ -289,64 +273,39 @@ export async function importExternalSkills(
 
   const resolvedToId = new Map<string, string>();
   for (const entry of Object.values(existingImports.imports)) {
-    try {
-      resolvedToId.set(await realpathOrOriginal(entry.sourcePath), entry.id);
-    } catch {
-    }
+    resolvedToId.set(await realpathOrOriginal(entry.sourcePath), entry.id);
   }
 
-  if (options.dryRun) {
-    for (const sourcePath of sourcePaths) {
-      const absSource = path.resolve(sourcePath);
-      try {
-        await validateSourceForImport(home, absSource, sourcePath);
-        const importId = resolvedToId.get(await realpathOrOriginal(absSource)) ?? generateImportId(absSource);
-        const directory = path.basename(absSource);
-        for (const { dir } of allAgentDirs) {
-          await assertAgentLinkAvailable(path.join(dir, agentLinkName(directory)), absSource);
-        }
-
-        for (const { dir: agentDir } of allAgentDirs) {
-          const linkPath = path.join(agentDir, agentLinkName(directory));
-          changes.push({ action: "create-link", path: linkPath, target: absSource });
-        }
-        changes.push({ action: "write", path: paths.externalImportsFile });
-        changes.push({ action: "write", path: paths.skillsCacheFile });
-        added.push(importId);
-      } catch (error) {
-        failed.push({ ref: sourcePath, error: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    return { added, failed, changes };
-  }
-
-  const snapshots = await Promise.all([
-    snapshotFile(paths.externalImportsFile),
-    snapshotFile(paths.skillsCacheFile),
-  ]);
-
-  const createdLinks: string[] = [];
-  const newImportIds: string[] = [];
+  const reserved = new Set<string>();
+  const imported = new Set<string>();
+  const createdLinks = new Map<string, string>();
 
   try {
     for (const sourcePath of sourcePaths) {
       const absSource = path.resolve(sourcePath);
       const canonicalSource = await realpathOrOriginal(absSource);
+      if (imported.has(canonicalSource)) continue;
       const itemLinks: string[] = [];
       try {
         await validateSourceForImport(home, absSource, sourcePath);
 
         const importId = resolvedToId.get(canonicalSource) ?? generateImportId(absSource);
         const directory = path.basename(absSource);
-        for (const { dir } of allAgentDirs) {
-          await assertAgentLinkAvailable(path.join(dir, agentLinkName(directory)), absSource);
+        const links: string[] = [];
+        for (const dir of allAgentDirs) {
+          const link = path.join(dir, agentLinkName(directory));
+          if (reserved.has(link)) throw new CliError(`Cannot create agent link: ${link} already reserved for another source.`);
+          if (await agentLinkNeedsCreation(link, absSource)) links.push(link);
         }
         const now = Math.floor(Date.now() / 1000);
         const existingEntry = existingImports.imports[importId];
 
-        for (const { dir: agentDir } of allAgentDirs) {
-          const linkPath = path.join(agentDir, agentLinkName(directory));
-          if (await createAgentLink(linkPath, absSource)) itemLinks.push(linkPath);
+        for (const link of links) {
+          if (options.dryRun || await createAgentLink(link, absSource)) itemLinks.push(link);
+        }
+        for (const link of itemLinks) {
+          reserved.add(link);
+          changes.push({ action: "create-link", path: link, target: normalizePath(absSource) });
         }
 
         if (existingEntry) {
@@ -362,41 +321,52 @@ export async function importExternalSkills(
             updatedAt: now,
           };
         }
-        resolvedToId.set(canonicalSource, importId);
-        newImportIds.push(importId);
-        createdLinks.push(...itemLinks);
+        imported.add(canonicalSource);
+        if (!options.dryRun) for (const link of itemLinks) createdLinks.set(link, absSource);
         added.push(importId);
       } catch (error) {
-        await Promise.all(itemLinks.map((link) => removeAgentLink(link)));
+        if (!options.dryRun) await Promise.all(itemLinks.map((link) => removeAgentLink(link, absSource)));
         failed.push({ ref: sourcePath, error: error instanceof Error ? error.message : String(error) });
       }
     }
 
-    if (newImportIds.length > 0) {
-      await writeExternalImports(home, existingImports);
+    if (!added.length) return { added, failed, changes };
+    if (!options.dryRun) {
+      await publishImports(home, existingImports);
     }
-    await rebuildCache(home);
   } catch (error) {
-    await Promise.all(createdLinks.map((linkPath) => removeAgentLink(linkPath).catch(() => undefined)));
-    await Promise.all(snapshots.map((snap) => restoreSnapshot(snap).catch(() => undefined)));
-    for (const id of newImportIds) {
-      delete existingImports.imports[id];
-    }
-    throw error;
+    return rollbackImport(error, Array.from(createdLinks, ([link, target]) => removeAgentLink(link, target)));
   }
 
-  for (const id of added) {
-    const entry = existingImports.imports[id];
-    if (!entry) continue;
-    for (const { dir: agentDir } of allAgentDirs) {
-      const linkPath = path.join(agentDir, agentLinkName(entry.directory));
-      changes.push({ action: "create-link", path: linkPath, target: entry.sourcePath });
-    }
-  }
   changes.push({ action: "write", path: paths.externalImportsFile });
   changes.push({ action: "write", path: paths.skillsCacheFile });
 
   return { added, failed, changes };
+}
+
+async function publishImports(home: string | undefined, imports: ExternalImports): Promise<void> {
+  const before = await snapshotFile(getPaths(home).externalImportsFile);
+  await writeExternalImports(home, imports);
+  try {
+    await rebuildCache(home);
+  } catch (error) {
+    try {
+      if (!isDeepStrictEqual(await readExternalImports(home), imports)) {
+        throw new CliError(`Preserved changed registry at ${before.path}`);
+      }
+      await restoreSnapshot(before);
+    } catch (recovery) {
+      throw new CliError(`${messageFromError(error)}. Recovery incomplete: ${messageFromError(recovery)}`);
+    }
+    throw error;
+  }
+}
+
+async function rollbackImport(error: unknown, operations: Promise<unknown>[]): Promise<never> {
+  const results = await Promise.allSettled(operations);
+  const failures = results.flatMap((result) => result.status === "rejected" ? [messageFromError(result.reason)] : []);
+  if (failures.length) throw new CliError(`${messageFromError(error)}. Recovery incomplete: ${failures.join("; ")}`);
+  throw error;
 }
 
 async function validateSourceForImport(
@@ -453,6 +423,7 @@ export async function removeExternalImport(
     changes.push({ action: "remove-link", path: linkPath });
   }
   changes.push({ action: "write", path: getPaths(home).externalImportsFile });
+  changes.push({ action: "write", path: getPaths(home).skillsCacheFile });
 
   if (options.dryRun) {
     return {
@@ -462,33 +433,21 @@ export async function removeExternalImport(
     };
   }
 
-  const snapshots = await Promise.all([
-    snapshotFile(getPaths(home).externalImportsFile),
-    snapshotFile(getPaths(home).skillsCacheFile),
-  ]);
-
   const removedLinks: string[] = [];
   try {
     for (const agentId of linkedAgents) {
       const agentDir = getAgentSkillsDir(home, agentId);
       if (!agentDir) continue;
       const linkPath = path.join(agentDir, agentLinkName(entry.directory));
-      if (await removeAgentLink(linkPath)) {
+      if (await removeAgentLink(linkPath, entry.sourcePath)) {
         removedLinks.push(linkPath);
       }
     }
 
     delete imports.imports[importId];
-    await writeExternalImports(home, imports);
-    await rebuildCache(home);
+    await publishImports(home, imports);
   } catch (error) {
-    await Promise.all(snapshots.map((snap) => restoreSnapshot(snap).catch(() => undefined)));
-    await Promise.all(
-      removedLinks.map((linkPath) =>
-        createAgentLink(linkPath, entry.sourcePath).catch(() => undefined),
-      ),
-    );
-    throw error;
+    return rollbackImport(error, removedLinks.map((link) => createAgentLink(link, entry.sourcePath)));
   }
 
   return {
@@ -555,7 +514,7 @@ export async function cleanExternalImportLinks(
         const agentDir = getAgentSkillsDir(home, agentId);
         if (!agentDir) continue;
         const linkPath = path.join(agentDir, agentLinkName(entry.directory));
-        await removeAgentLink(linkPath);
+        await removeAgentLink(linkPath, entry.sourcePath);
       }
     } catch (error) {
       failed.push({

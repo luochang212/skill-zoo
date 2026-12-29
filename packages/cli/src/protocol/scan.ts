@@ -34,8 +34,9 @@ export async function scanInstalledSkills(home?: string): Promise<InstalledSkill
 
 export async function rebuildCache(home?: string): Promise<InstalledSkill[]> {
   const skills = await scanCacheEntries(home);
+  const installed = await withMetadata(home, skills);
   await writeCache(home, { skills });
-  return withMetadata(home, skills);
+  return installed;
 }
 
 async function withMetadata(home: string | undefined, skills: ScannedSkill[]): Promise<InstalledSkill[]> {
