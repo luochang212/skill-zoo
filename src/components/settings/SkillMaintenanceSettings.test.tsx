@@ -82,6 +82,74 @@ describe("SkillMaintenanceSettings", () => {
     });
   });
 
+  it("reports a failed manual check once", async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command === "get_installed_skills")
+        return Promise.resolve([{ directory: "demo", origin: "ssot" }]);
+      if (command === "check_skill_updates") return Promise.reject(new Error("check failed"));
+      if (command === "get_cache_size") return Promise.resolve(0);
+      return Promise.resolve([]);
+    });
+    renderSettings();
+    await user.click(await screen.findByRole("button", { name: /check updates/i }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("check failed")),
+    );
+  });
+
+  it("discards a check started before the selected update completed", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const checked = {
+      skills: [
+        {
+          skillName: "demo",
+          hasUpdate: true,
+          currentSha: "old",
+          latestSha: "new",
+          repo: "owner/repo",
+        },
+      ],
+      totalRepos: 1,
+      checkedRepos: 1,
+      rateLimited: false,
+    };
+    let checks = 0;
+    vi.mocked(invoke).mockImplementation((command) => {
+      if (command === "get_installed_skills")
+        return Promise.resolve([{ directory: "demo", origin: "ssot" }]);
+      if (command === "check_skill_updates") return checks++ ? pending : Promise.resolve(checked);
+      if (command === "update_all_skills")
+        return Promise.resolve({
+          updated: ["demo"],
+          skippedDrifted: [],
+          successCount: 1,
+          failCount: 0,
+          errors: [],
+        });
+      if (command === "get_skill_update_history") return Promise.resolve([]);
+      if (command === "get_cache_size") return Promise.resolve(0);
+      return Promise.resolve([]);
+    });
+    renderSettings();
+    await user.click(await screen.findByRole("button", { name: /check updates/i }));
+    await user.click(await screen.findByRole("button", { name: /update manager/i }));
+    await user.click(screen.getByRole("button", { name: /check updates/i }));
+    await user.click(screen.getByRole("button", { name: /^update selected$/i }));
+    await screen.findByText(/No checked updates are available/);
+    await act(async () => {
+      finish(checked);
+      await pending;
+    });
+    await screen.findByRole("button", { name: /check updates/i });
+    expect(screen.getByText(/No checked updates are available/)).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("keeps an update running after close and refreshes history when reopened", async () => {
     const user = userEvent.setup();
     let finish!: (result: unknown) => void;
@@ -146,6 +214,7 @@ describe("SkillMaintenanceSettings", () => {
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /check updates/i })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: /update manager/i }));
     expect(screen.getByRole("button", { name: /^update selected$/i })).toBeDisabled();
     await user.keyboard("{Escape}");

@@ -140,7 +140,8 @@ export function useUpdateSkill() {
   return useMutation<SingleSkillUpdateResult, Error, { skillId: string; force?: boolean }>({
     mutationKey: ["updateSkill"],
     mutationFn: ({ skillId, force }) => skillsApi.updateSkill(skillId, force),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      await qc.cancelQueries({ queryKey: SKILL_UPDATE_CHECK_KEY });
       qc.setQueryData<CheckUpdatesResult>(SKILL_UPDATE_CHECK_KEY, (previous) =>
         previous
           ? {
@@ -165,7 +166,8 @@ export function useUpdateAllSkills() {
   return useMutation<UpdateAllResult, Error, CheckedSkillUpdate[] | undefined>({
     mutationKey: ["updateAllSkills"],
     mutationFn: (checkedUpdates) => skillsApi.updateAllSkills(checkedUpdates),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      await qc.cancelQueries({ queryKey: SKILL_UPDATE_CHECK_KEY });
       qc.setQueryData<CheckUpdatesResult>(SKILL_UPDATE_CHECK_KEY, (previous) =>
         previous
           ? {

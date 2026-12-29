@@ -17,9 +17,10 @@ import {
   useUpdatePluginsDiscoveryEnabled,
   useUpdateShowNonSsot,
 } from "@/hooks/useSettings";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsMutationPending } from "@/hooks/usePendingMutation";
 import { skillsApi, type CheckUpdatesResult } from "@/lib/api/skills";
+import { formatApiError } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 
 function formatSize(bytes: number) {
@@ -51,17 +52,24 @@ export function SkillMaintenanceSettings({
   const [localImportsOpen, setLocalImportsOpen] = useState(false);
   const updateManagerButtonRef = useRef<HTMLButtonElement>(null);
 
-  const { data: checkedUpdates } = useQuery<CheckUpdatesResult>({
+  const {
+    data: checkedUpdates,
+    isFetching: isChecking,
+    refetch,
+  } = useQuery<CheckUpdatesResult>({
     queryKey: SKILL_UPDATE_CHECK_KEY,
     queryFn: () => skillsApi.checkSkillUpdates(),
     enabled: false,
+    retry: false,
   });
 
-  const checkMutation = useMutation<CheckUpdatesResult, Error>({
-    mutationKey: ["checkSkillUpdates"],
-    mutationFn: () => skillsApi.checkSkillUpdates(),
-    onSuccess: (result) => qc.setQueryData(SKILL_UPDATE_CHECK_KEY, result),
-  });
+  const checkUpdates = async () => {
+    try {
+      await refetch({ throwOnError: true });
+    } catch (error) {
+      if (!isCancelledError(error)) toast.error(formatApiError(error));
+    }
+  };
 
   const installedCount = skills?.length ?? 0;
 
@@ -87,7 +95,6 @@ export function SkillMaintenanceSettings({
         skillName: skill.skillName,
         currentSha: skill.currentSha!,
         latestSha: skill.latestSha!,
-        contentDigest: skill.contentDigest,
         repo: skill.repo,
         locallyModified: skill.locallyModified,
       }));
@@ -114,7 +121,6 @@ export function SkillMaintenanceSettings({
   const updateIssueCount = checkedUpdateIssues.length;
 
   const hasChecked = checkedUpdates != null;
-  const isChecking = useIsMutationPending("checkSkillUpdates") || checkMutation.isPending;
   const isUpdating = useIsMutationPending("updateAllSkills") || updateAllMutation.isPending;
   const rateLimited = checkedUpdates?.rateLimited ?? false;
   const checkedRepos = checkedUpdates?.checkedRepos ?? 0;
@@ -198,8 +204,8 @@ export function SkillMaintenanceSettings({
               size="sm"
               variant="outline"
               className="h-8 text-xs gap-1.5"
-              onClick={() => checkMutation.mutate()}
-              disabled={isChecking || installedCount === 0}
+              onClick={checkUpdates}
+              disabled={isChecking || isUpdating || installedCount === 0}
             >
               {isChecking ? (
                 <>
@@ -338,7 +344,7 @@ export function SkillMaintenanceSettings({
         issues={checkedUpdateIssues}
         isChecking={isChecking}
         isUpdating={isUpdating}
-        onCheckUpdates={() => checkMutation.mutate()}
+        onCheckUpdates={checkUpdates}
         onUpdate={updateCheckedCandidates}
         onRequestGitHubTokenConfig={onRequestGitHubTokenConfig}
       />

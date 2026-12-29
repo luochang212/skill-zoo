@@ -167,7 +167,6 @@ export interface CheckedSkillUpdate {
   skillName: string;
   currentSha: string;
   latestSha: string;
-  contentDigest?: string | null;
   force?: boolean;
 }
 
