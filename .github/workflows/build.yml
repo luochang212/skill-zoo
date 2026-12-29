@@ -30,6 +30,8 @@ jobs:
       - name: Format check
         run: bun run format:check
 
+      - run: bun test scripts/release.test.ts
+
       - name: Run frontend tests
         run: bun run test
 
@@ -90,6 +92,15 @@ jobs:
       - name: Build CLI
         run: bun run cli:build
 
+  test-windows-filesystem:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --features test-helpers --test protocol_fixtures_test --test lock_test
+
   validate-release:
     name: Validate release metadata
     if: startsWith(github.ref, 'refs/tags/v')
@@ -133,11 +144,12 @@ jobs:
         needs.test-frontend.result == 'success' &&
         needs.test-backend.result == 'success' &&
         needs.test-cli.result == 'success' &&
+        needs.test-windows-filesystem.result == 'success' &&
         (needs.validate-release.result == 'success' || needs.validate-release.result == 'skipped')
       }}
     permissions:
       contents: write
-    needs: [test-frontend, test-backend, test-cli, validate-release]
+    needs: [test-frontend, test-backend, test-cli, test-windows-filesystem, validate-release]
     strategy:
       fail-fast: false
       matrix:
@@ -438,6 +450,8 @@ jobs:
     name: Create GitHub Release
     runs-on: ubuntu-latest
     needs: build
+    outputs:
+      promote: ${{ steps.distribution.outputs.promote }}
     permissions:
       contents: write
     if: startsWith(github.ref, 'refs/tags/v')
@@ -556,12 +570,14 @@ jobs:
           fi
 
       - name: Update version.json on main
+        id: distribution
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          # Checkout main branch instead of the tag
           git fetch origin main
-          git checkout main
+          git checkout --detach FETCH_HEAD
+          current=$(jq -er '.version' site/public/version.json)
+          source scripts/promote-version.sh "${TAG_NAME#v}" "${current#v}"
           echo "{\"version\":\"$TAG_NAME\"}" > site/public/version.json
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -571,7 +587,6 @@ jobs:
             echo "site/public/version.json unchanged, skipping commit"
           else
             git commit -m "chore: update version.json for $TAG_NAME"
-            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
@@ -579,8 +594,12 @@ jobs:
     name: Update Homebrew Cask
     runs-on: ubuntu-latest
     needs: create-release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.create-release.outputs.promote == 'true'
+    concurrency: homebrew-skill-zoo
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
       - name: Download macOS artifact
         uses: actions/download-artifact@v6
         with:
@@ -610,9 +629,13 @@ jobs:
           path: tap
 
       - name: Update cask formula
+        id: cask
         run: |
           VERSION="${{ steps.shas.outputs.version }}"
           SHA="${{ steps.shas.outputs.sha256 }}"
+          current=$(jq -er '.version' site/public/version.json)
+          cask=$(awk -F'"' '/^ *version "/ {print $2; exit}' tap/Casks/skill-zoo.rb)
+          source scripts/promote-version.sh "$VERSION" "${current#v}" "$cask"
           cd tap
           cat > Casks/skill-zoo.rb << EOF
           cask "skill-zoo" do
@@ -636,6 +659,8 @@ jobs:
           cat Casks/skill-zoo.rb
 
       - name: Create or update PR
+        id: pr
+        if: steps.cask.outputs.promote == 'true'
         uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676  # v7
         with:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
@@ -651,6 +676,7 @@ jobs:
           delete-branch: true
 
       - name: Auto-merge PR
+        if: steps.pr.outputs.pull-request-number != ''
         run: |
           sleep 5
           gh pr merge --merge --repo luochang212/homebrew-tap skill-zoo-${{ steps.shas.outputs.version }}

@@ -54,8 +54,9 @@ public assets and version requests use the deployment base, including on `/zh/`.
 
 ## Release and deployment
 
-`.github/workflows/build.yml` writes the published tag into
+`.github/workflows/build.yml` writes the published tag, provided it is at least as new as the current version, into
 `site/public/version.json` on main, using the existing `PAGES_TOKEN` checkout.
+The Homebrew job checks both the main manifest and the tap before updating the cask. A rebuild of the current version can refresh the checksum. Historical tags retain the workflow from their own commits.
 That main-branch push triggers `.github/workflows/site.yml`. Keep that credential
 capable of triggering workflows: a commit made only with `GITHUB_TOKEN` does not
 trigger another push workflow. The website never derives a published version
