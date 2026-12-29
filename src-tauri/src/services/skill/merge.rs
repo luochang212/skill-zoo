@@ -169,7 +169,7 @@ impl SkillService {
                     && e.home_path
                         .as_deref()
                         .is_some_and(|p| std::path::Path::new(p) == dest_dir)
-            }) || dest_dir.is_symlink()
+            }) || is_symlink_or_junction(&dest_dir)
                 || !dest_dir.join("SKILL.md").is_file())
         {
             return Err(AppError::BadRequest(

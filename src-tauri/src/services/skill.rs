@@ -1064,7 +1064,7 @@ impl SkillService {
             let Ok(file_type) = entry.file_type() else {
                 continue;
             };
-            if file_type.is_symlink() || !file_type.is_dir() {
+            if !file_type.is_dir() || (cfg!(windows) && is_symlink_or_junction(&path)) {
                 continue;
             }
             if pruned

@@ -388,7 +388,7 @@ fn read_cached_repo_readme_from_zip_dir(
         return Ok(content);
     }
 
-    let prefix = format!("{owner}--{name}--branch--");
+    let prefix = format!("{}branch-", CliService::cache_repo_prefix(owner, name));
     let mut candidates: Vec<PathBuf> = std::fs::read_dir(cache_dir)
         .map_err(|_| ())?
         .filter_map(|entry| {
@@ -464,7 +464,11 @@ mod tests {
         let cache = tempfile::tempdir().unwrap();
         std::fs::copy(
             zip.path().join("repo.zip"),
-            cache.path().join("owner--repo--branch--main.zip"),
+            cache.path().join(CliService::cache_zip_file_name(
+                "owner",
+                "repo",
+                Some("main"),
+            )),
         )
         .unwrap();
 

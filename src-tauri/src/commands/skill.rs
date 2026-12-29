@@ -7,7 +7,7 @@ use crate::persistence::{
     SkillUpdateHistory, SkillUpdateHistoryRecord,
 };
 use crate::services::cli::{
-    CliService, KnownSkillUpdate, SkippedDestinationConflict, UpdateResult,
+    CliService, InstalledDirectory, KnownSkillUpdate, SkippedDestinationConflict, UpdateResult,
 };
 use crate::services::github;
 use crate::services::lock::SkillLock;
@@ -57,8 +57,6 @@ pub struct CheckedSkillUpdate {
     pub skill_name: String,
     pub current_sha: String,
     pub latest_sha: String,
-    #[serde(default)]
-    pub content_digest: Option<String>,
     pub force: Option<bool>,
 }
 
@@ -720,29 +718,42 @@ pub fn clean_external_import_links(
 }
 
 fn rollback_installed_skills(
-    installed_dirs: &[String],
+    installed_dirs: &[InstalledDirectory],
     created_links: &[(String, String)],
 ) -> Vec<String> {
     let mut errors = Vec::new();
-    for (skill_dir, agent) in created_links.iter().rev() {
-        let home_path = config::get_agents_skills_dir().join(skill_dir);
-        if let Err(error) =
-            SkillService::toggle_symlink(skill_dir, &home_path.to_string_lossy(), agent, false)
-        {
-            errors.push(format!("remove link for {skill_dir} from {agent}: {error}"));
-        }
-    }
-    for skill_dir in installed_dirs {
-        let path = config::get_agents_skills_dir().join(skill_dir);
-        if let Err(error) = std::fs::remove_dir_all(&path) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                errors.push(format!("remove {}: {error}", path.display()));
-            }
-        }
-    }
     if let Err(error) = SkillLock::update(|lock| {
-        for skill_dir in installed_dirs {
-            lock.skills.remove(skill_dir);
+        for item in installed_dirs {
+            if item.published.is_none() || lock.skills.get(&item.name) != item.published.as_ref() {
+                errors.push(format!(
+                    "{}: installation record changed, preserving files and links",
+                    item.name
+                ));
+                continue;
+            }
+            let home_path = config::get_agents_skills_dir().join(&item.name);
+            for (skill_dir, agent) in created_links
+                .iter()
+                .rev()
+                .filter(|(name, _)| name == &item.name)
+            {
+                if let Err(error) = SkillService::toggle_symlink(
+                    skill_dir,
+                    &home_path.to_string_lossy(),
+                    agent,
+                    false,
+                ) {
+                    errors.push(format!("remove link for {skill_dir} from {agent}: {error}"));
+                }
+            }
+            if let Err(error) = item.remove_if_unchanged() {
+                errors.push(error);
+            }
+            if let Some(previous) = &item.previous {
+                lock.skills.insert(item.name.clone(), previous.clone());
+            } else {
+                lock.skills.remove(&item.name);
+            }
         }
         Ok::<(), AppError>(())
     }) {
@@ -764,7 +775,7 @@ fn command_error_with_recovery(error: AppError, recovery_errors: Vec<String>) ->
 
 async fn fail_installed_skills(
     state: &AppState,
-    installed_dirs: &[String],
+    installed_dirs: &[InstalledDirectory],
     created_links: &[(String, String)],
     error: AppError,
 ) -> CommandError {
@@ -809,7 +820,8 @@ pub async fn install_skills(
     let skipped = service_result.skipped;
 
     let mut created_links = Vec::new();
-    for skill_dir in &installed_dirs {
+    for item in &installed_dirs {
+        let skill_dir = &item.name;
         let home_path = config::get_agents_skills_dir().join(skill_dir);
         for agent in &agents {
             if let Err(error) =
@@ -828,7 +840,15 @@ pub async fn install_skills(
             eprintln!("Failed to monitor installed agent root: {error}");
         }
     }
-    match state.refresh_installed_skills(installed_dirs.clone()).await {
+    match state
+        .refresh_installed_skills(
+            installed_dirs
+                .iter()
+                .map(|item| item.name.clone())
+                .collect(),
+        )
+        .await
+    {
         Ok(skills) => Ok(InstallSkillsResult {
             installed: skills,
             skipped,
@@ -963,7 +983,6 @@ pub async fn update_skill(
         name: skill.directory.clone(),
         entry: lock_entry,
         latest_sha: new_sha,
-        remote_digest: new_digest,
         force: force == Some(true),
     };
 
@@ -1254,7 +1273,6 @@ fn checked_update_entries_from_lock(
             name: checked.skill_name.clone(),
             entry,
             latest_sha: checked.latest_sha.clone(),
-            remote_digest: checked.content_digest.clone(),
             force: checked.force == Some(true),
         });
     }
@@ -2453,6 +2471,65 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     #[test]
+    fn failed_install_restores_previous_entries_and_protects_edits() {
+        for change in ["none", "file", "lock", "link"] {
+            let home = tempfile::tempdir().unwrap();
+            config::with_test_home(home.path(), || {
+                let zip = CliService::cache_zip_path("owner", "repo", None);
+                std::fs::create_dir_all(zip.parent().unwrap()).unwrap();
+                let mut archive = zip::ZipWriter::new(std::fs::File::create(zip).unwrap());
+                archive
+                    .start_file(
+                        "repo-main/skills/demo/SKILL.md",
+                        SimpleFileOptions::default(),
+                    )
+                    .unwrap();
+                archive.write_all(b"# original").unwrap();
+                archive.finish().unwrap();
+                let previous = test_lock_entry("old/repo", "old");
+                SkillLock::update(|lock| {
+                    lock.skills.insert("demo".into(), previous.clone());
+                    Ok(())
+                })
+                .unwrap();
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(CliService::add_skills("owner/repo", &[], &[]))
+                    .unwrap();
+                let file = config::get_agents_skills_dir().join("demo/SKILL.md");
+                let newer = test_lock_entry("newer/repo", "newer");
+                match change {
+                    "file" => std::fs::write(&file, "# edited").unwrap(),
+                    "link" => {
+                        let source = home.path().join("other");
+                        std::fs::create_dir(&source).unwrap();
+                        let link = file.with_file_name("extra");
+                        #[cfg(unix)]
+                        std::os::unix::fs::symlink(source, link).unwrap();
+                        #[cfg(windows)]
+                        junction::create(source, link).unwrap();
+                    }
+                    "lock" => SkillLock::update(|lock| {
+                        lock.skills.insert("demo".into(), newer.clone());
+                        Ok(())
+                    })
+                    .unwrap(),
+                    _ => {}
+                }
+                let errors = rollback_installed_skills(&result.installed, &[]);
+                assert_eq!(errors.is_empty(), change == "none", "{change}");
+                assert_eq!(file.exists(), change != "none", "{change}");
+                assert_eq!(
+                    SkillLock::read().unwrap().skills.get("demo"),
+                    Some(if change == "lock" { &newer } else { &previous })
+                );
+            });
+        }
+    }
+
+    #[test]
     fn skills_sh_source_accepts_dotted_repository_names() {
         for (owner, repo) in [
             ("citypaul", ".dotfiles"),
@@ -2581,14 +2658,12 @@ mod tests {
                 skill_name: "ssot-skill".to_string(),
                 current_sha: "stale".to_string(),
                 latest_sha: "new-ssot".to_string(),
-                content_digest: None,
                 force: None,
             },
             CheckedSkillUpdate {
                 skill_name: "local-skill".to_string(),
                 current_sha: "old-local".to_string(),
                 latest_sha: "new-local".to_string(),
-                content_digest: None,
                 force: None,
             },
         ];
@@ -2622,7 +2697,6 @@ mod tests {
             skill_name: "ssot-skill".to_string(),
             current_sha: "old-ssot".to_string(),
             latest_sha: "new-ssot".to_string(),
-            content_digest: None,
             force: None,
         }];
 
@@ -2664,7 +2738,6 @@ mod tests {
                     skill_name: "ssot-skill".to_string(),
                     current_sha: "old-ssot".to_string(),
                     latest_sha: "new-ssot".to_string(),
-                    content_digest: None,
                     force,
                 }]
             };

@@ -95,6 +95,35 @@ fn test_skill_folder_hash_is_deterministic_and_content_sensitive() {
 }
 
 #[test]
+fn directory_links_never_contribute_to_the_baseline_or_remove_their_target() {
+    use skill_zoo_lib::{
+        config,
+        services::{
+            lock::compute_skill_folder_hash,
+            skill::{is_symlink_or_junction, SkillService},
+        },
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    config::with_test_home(tmp.path(), || {
+        let target = tmp.path().join("source");
+        let root = config::get_agent_skills_dir("claude-code").unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        let file = target.join("SKILL.md");
+        std::fs::write(&file, "original").unwrap();
+        let before = compute_skill_folder_hash(&root).unwrap();
+        let link = root.join("demo");
+        for enabled in [true, true, false, false] {
+            SkillService::toggle_symlink("demo", target.to_str().unwrap(), "claude-code", enabled)
+                .unwrap();
+            assert_eq!(is_symlink_or_junction(&link), enabled);
+            assert_eq!(compute_skill_folder_hash(&root).unwrap(), before);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "original");
+        }
+    });
+}
+
+#[test]
 fn test_skill_folder_hash_skips_symlinks_without_following() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path().join("demo");

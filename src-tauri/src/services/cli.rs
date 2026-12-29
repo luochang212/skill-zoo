@@ -31,10 +31,35 @@ pub struct SkippedDestinationConflict {
     pub skipped_path: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+pub struct InstalledDirectory {
+    pub name: String,
+    skill_path: String,
+    hash: String,
+    pub previous: Option<SkillLockEntry>,
+    pub published: Option<SkillLockEntry>,
+}
+
+impl InstalledDirectory {
+    pub fn remove_if_unchanged(&self) -> Result<(), String> {
+        let path = config::get_agents_skills_dir().join(&self.name);
+        if matches!(std::fs::symlink_metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Ok(());
+        }
+        if is_symlink_or_junction(&path)
+            || !crate::services::lock::installed_folder_matches(&path, &self.hash)
+        {
+            return Err(format!(
+                "Preserved changed or unreadable directory {}",
+                path.display()
+            ));
+        }
+        std::fs::remove_dir_all(&path).map_err(|e| format!("remove {}: {e}", path.display()))
+    }
+}
+
 pub struct InstallSkillsResult {
-    pub installed: Vec<String>,
+    pub installed: Vec<InstalledDirectory>,
     pub skipped: Vec<SkippedDestinationConflict>,
 }
 
@@ -73,7 +98,6 @@ pub struct KnownSkillUpdate {
     pub name: String,
     pub entry: SkillLockEntry,
     pub latest_sha: String,
-    pub remote_digest: Option<String>,
     pub force: bool,
 }
 
@@ -149,117 +173,69 @@ impl CliService {
         )?;
         std::fs::create_dir_all(&ssot_dir).map_err(AppError::Io)?;
 
-        let mut installed_skills: Vec<(String, String)> = Vec::new();
-        let mut errors: Vec<String> = Vec::new();
-
-        for (skill_name, _description, skill_path) in &to_install {
-            let dest_dir = ssot_dir.join(skill_name);
-            let tmp = match Self::create_temp_dir(&ssot_dir, skill_name, "install") {
-                Ok(tmp) => tmp,
-                Err(error) => {
-                    errors.push(format!("{skill_name}: {error}"));
-                    continue;
-                }
-            };
-            let tmp_dir = tmp.path().to_path_buf();
-
-            match Self::copy_dir_contents(skill_path, &tmp_dir) {
-                Ok(_) => {
-                    if std::fs::symlink_metadata(&dest_dir).is_ok() {
-                        errors.push(format!(
-                            "{skill_name}: destination appeared during installation"
-                        ));
-                        continue;
-                    }
-                    if let Err(error) = std::fs::rename(&tmp_dir, &dest_dir) {
-                        errors.push(format!("{skill_name}: {error}"));
-                        continue;
-                    }
-                    let _ = tmp.keep();
-                    let lock_skill_path = Self::lock_skill_path(&clone_path, skill_path)
-                        .unwrap_or_else(|| format!("skills/{skill_name}"));
-                    installed_skills.push((skill_name.clone(), lock_skill_path));
-                }
-                Err(e) => {
-                    errors.push(format!("{skill_name}: {e}"));
-                }
-            }
+        let tree = match archive_commit {
+            Some(commit) => Self::fetch_repo_tree(&owner, &repo, Some(&commit))
+                .await
+                .unwrap_or_else(|error| {
+                    eprintln!("install: tree fetch failed for {owner}/{repo}: {error}");
+                    None
+                }),
+            None => None,
+        };
+        let mut staged = Vec::new();
+        for (name, _, path) in &to_install {
+            let tmp = Self::create_temp_dir(&ssot_dir, name, "install")?;
+            Self::copy_dir_contents(path, &tmp.path().to_path_buf())?;
+            let hash = crate::services::lock::compute_skill_folder_hash(tmp.path())?;
+            staged.push((
+                tmp,
+                InstalledDirectory {
+                    name: name.clone(),
+                    skill_path: Self::lock_skill_path(&clone_path, path)
+                        .unwrap_or_else(|| format!("skills/{name}")),
+                    hash,
+                    previous: None,
+                    published: None,
+                },
+            ));
         }
-
-        if !errors.is_empty() {
-            for (skill_name, _) in &installed_skills {
-                let _ = std::fs::remove_dir_all(ssot_dir.join(skill_name));
+        let mut installed = Vec::new();
+        let publish = (|| {
+            for (tmp, item) in staged {
+                let dest = ssot_dir.join(&item.name);
+                if std::fs::symlink_metadata(&dest).is_ok() {
+                    return Err(AppError::Cli(format!(
+                        "{}: destination appeared during installation",
+                        item.name
+                    )));
+                }
+                std::fs::rename(tmp.path(), dest).map_err(AppError::Io)?;
+                let _ = tmp.keep();
+                installed.push(item);
+            }
+            Self::update_lock_after_install(
+                &mut installed,
+                &owner,
+                &repo,
+                branch.as_deref(),
+                tree.as_ref(),
+            )
+        })();
+        if let Err(error) = publish {
+            let failures = installed
+                .iter()
+                .filter_map(|item| item.remove_if_unchanged().err())
+                .collect::<Vec<_>>();
+            if failures.is_empty() {
+                return Err(error);
             }
             return Err(AppError::Cli(format!(
-                "Installation failed: {}",
-                errors.join(", ")
+                "{error}. Recovery incomplete: {}",
+                failures.join("; ")
             )));
         }
-
-        type SkillBaselines = std::collections::HashMap<String, Option<String>>;
-        let (folder_shas, content_digests): (SkillBaselines, SkillBaselines) =
-            match if let Some(commit) = archive_commit.as_deref() {
-                Self::fetch_repo_tree(&owner, &repo, Some(commit)).await
-            } else {
-                Ok(None)
-            } {
-                Ok(Some(tree)) => {
-                    let folder_shas = installed_skills
-                        .iter()
-                        .map(|(name, skill_path)| {
-                            (
-                                name.clone(),
-                                Self::get_folder_sha_from_tree(&tree, skill_path),
-                            )
-                        })
-                        .collect();
-                    let content_digests = installed_skills
-                        .iter()
-                        .map(|(name, skill_path)| {
-                            (
-                                name.clone(),
-                                Self::get_content_digest_from_tree(&tree, skill_path),
-                            )
-                        })
-                        .collect();
-                    (folder_shas, content_digests)
-                }
-                Ok(None) => {
-                    eprintln!(
-                        "install: tree not found for {}, \
-                         update baseline remains unknown",
-                        Self::repo_ref_label(&owner, &repo, branch.as_deref())
-                    );
-                    Default::default()
-                }
-                Err(e) => {
-                    eprintln!(
-                        "install: tree fetch failed for {}: {e}, \
-                         update baseline remains unknown",
-                        Self::repo_ref_label(&owner, &repo, branch.as_deref())
-                    );
-                    Default::default()
-                }
-            };
-        if let Err(error) = Self::update_lock_after_install(
-            &installed_skills,
-            &owner,
-            &repo,
-            branch.as_deref(),
-            &folder_shas,
-            &content_digests,
-        ) {
-            for (skill_name, _) in &installed_skills {
-                let _ = std::fs::remove_dir_all(ssot_dir.join(skill_name));
-            }
-            return Err(error);
-        }
-
         Ok(InstallSkillsResult {
-            installed: installed_skills
-                .iter()
-                .map(|(name, _)| name.clone())
-                .collect(),
+            installed,
             skipped: skipped_conflicts,
         })
     }
@@ -458,7 +434,6 @@ impl CliService {
                 name: name.to_string(),
                 entry: entry.clone(),
                 latest_sha: new_sha,
-                remote_digest: new_digest,
                 force: false,
             }))
         } else {
@@ -686,21 +661,10 @@ impl CliService {
         )
     }
 
-    fn sanitize_branch(branch: &str) -> String {
-        branch.replace(['/', '\\'], "--")
-    }
-
     fn repo_ref_label(owner: &str, repo: &str, branch: Option<&str>) -> String {
         match branch {
             Some(branch) => format!("{owner}/{repo}@{branch}"),
             None => format!("{owner}/{repo}@default"),
-        }
-    }
-
-    fn cache_ref_key(branch: Option<&str>) -> String {
-        match branch {
-            Some(branch) => format!("branch--{}", Self::sanitize_branch(branch)),
-            None => "default".to_string(),
         }
     }
 
@@ -827,8 +791,23 @@ impl CliService {
         Self::lock_skill_path(repo_root, skill_path).as_deref() == Some(selector.as_str())
     }
 
+    fn cache_key(value: &str) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(value)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    pub(super) fn cache_repo_prefix(owner: &str, repo: &str) -> String {
+        format!("v2-{}-", Self::cache_key(&format!("{owner}\0{repo}")))
+    }
+
     pub fn cache_zip_file_name(owner: &str, repo: &str, branch: Option<&str>) -> String {
-        format!("{owner}--{repo}--{}.zip", Self::cache_ref_key(branch))
+        let key = branch
+            .map(|name| format!("branch-{}", Self::cache_key(name)))
+            .unwrap_or_else(|| "default".into());
+        format!("{}{key}.zip", Self::cache_repo_prefix(owner, repo))
     }
 
     pub fn cache_zip_path(owner: &str, repo: &str, branch: Option<&str>) -> PathBuf {
@@ -1077,11 +1056,15 @@ impl CliService {
 
         let entries = std::fs::read_dir(src).map_err(AppError::Io)?;
 
-        for entry in entries.flatten() {
+        for entry in entries {
+            let entry = entry.map_err(AppError::Io)?;
             let path = entry.path();
-            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let file_name = entry.file_name();
 
-            if crate::config::SKIP_DIRS.contains(&file_name) {
+            if file_name
+                .to_str()
+                .is_some_and(|name| crate::config::SKIP_DIRS.contains(&name))
+            {
                 continue;
             }
 
@@ -1113,29 +1096,19 @@ impl CliService {
     }
 
     fn update_lock_after_install(
-        skills: &[(String, String)],
+        skills: &mut [InstalledDirectory],
         owner: &str,
         repo: &str,
         branch: Option<&str>,
-        folder_shas: &std::collections::HashMap<String, Option<String>>,
-        content_digests: &std::collections::HashMap<String, Option<String>>,
+        tree: Option<&RepoTreeResponse>,
     ) -> Result<(), AppError> {
         let now = chrono::Utc::now().to_rfc3339();
         let source = format!("{owner}/{repo}");
         let source_url = format!("https://github.com/{owner}/{repo}");
-        let ssot_dir = config::get_agents_skills_dir();
-        let folder_hashes: std::collections::HashMap<String, Option<String>> = skills
-            .iter()
-            .map(|(name, _)| {
-                (
-                    name.clone(),
-                    crate::services::lock::compute_skill_folder_hash(&ssot_dir.join(name)).ok(),
-                )
-            })
-            .collect();
-
         SkillLock::update(|lock| {
-            for (name, skill_path) in skills {
+            for item in skills {
+                let name = &item.name;
+                let skill_path = &item.skill_path;
                 let existing_installed_at =
                     lock.skills.get(name).and_then(|e| e.installed_at.clone());
                 let extra = lock
@@ -1143,24 +1116,25 @@ impl CliService {
                     .get(name)
                     .map(|e| e.extra.clone())
                     .unwrap_or_default();
-                let commit_sha = folder_shas.get(name).cloned().flatten();
+                let commit_sha =
+                    tree.and_then(|tree| Self::get_folder_sha_from_tree(tree, skill_path));
 
-                lock.skills.insert(
-                    name.clone(),
-                    SkillLockEntry {
-                        extra,
-                        source: Some(source.clone()),
-                        source_type: Some("github".into()),
-                        source_url: Some(source_url.clone()),
-                        branch: branch.map(str::to_string),
-                        skill_path: Some(skill_path.clone()),
-                        skill_folder_hash: folder_hashes.get(name).cloned().flatten(),
-                        installed_at: Some(existing_installed_at.unwrap_or_else(|| now.clone())),
-                        updated_at: Some(now.clone()),
-                        commit_sha,
-                        content_digest: content_digests.get(name).cloned().flatten(),
-                    },
-                );
+                let published = SkillLockEntry {
+                    extra,
+                    source: Some(source.clone()),
+                    source_type: Some("github".into()),
+                    source_url: Some(source_url.clone()),
+                    branch: branch.map(str::to_string),
+                    skill_path: Some(skill_path.clone()),
+                    skill_folder_hash: Some(item.hash.clone()),
+                    installed_at: Some(existing_installed_at.unwrap_or_else(|| now.clone())),
+                    updated_at: Some(now.clone()),
+                    commit_sha,
+                    content_digest: tree
+                        .and_then(|tree| Self::get_content_digest_from_tree(tree, skill_path)),
+                };
+                item.previous = lock.skills.insert(name.clone(), published.clone());
+                item.published = Some(published);
             }
             Ok(())
         })
@@ -1224,7 +1198,8 @@ impl CliService {
                 }
                 entry.updated_at = Some(chrono::Utc::now().to_rfc3339());
                 entry.commit_sha = Some(skill.latest_sha.clone());
-                entry.content_digest = skill.remote_digest.clone();
+                entry.content_digest =
+                    Self::get_content_digest_from_tree(tree, lock_skill_path.unwrap_or(""));
                 entry.skill_folder_hash = Some(fresh_hash);
                 Ok(())
             })
@@ -1614,12 +1589,17 @@ mod tests {
             let fixture = include_str!("../../../fixtures/local-protocol/lock-v3-full.json");
             std::fs::write(&path, fixture).unwrap();
             CliService::update_lock_after_install(
-                &[("demo".into(), "skills/new-demo".into())],
+                &mut [InstalledDirectory {
+                    name: "demo".into(),
+                    skill_path: "skills/new-demo".into(),
+                    hash: "a".repeat(64),
+                    previous: None,
+                    published: None,
+                }],
                 "new-owner",
                 "new-repo",
                 Some("release"),
-                &Default::default(),
-                &Default::default(),
+                None,
             )
             .unwrap();
             let updated = SkillLock::read().unwrap();
@@ -1648,13 +1628,20 @@ mod tests {
             std::fs::create_dir_all(&skill_dir).unwrap();
             std::fs::write(skill_dir.join("SKILL.md"), "# demo\n").unwrap();
 
+            let staged_hash = crate::services::lock::compute_skill_folder_hash(&skill_dir).unwrap();
+            std::fs::write(skill_dir.join("SKILL.md"), "# demo edited\n").unwrap();
             CliService::update_lock_after_install(
-                &[("demo".into(), "skills/demo".into())],
+                &mut [InstalledDirectory {
+                    name: "demo".into(),
+                    skill_path: "skills/demo".into(),
+                    hash: staged_hash.clone(),
+                    previous: None,
+                    published: None,
+                }],
                 "owner",
                 "repo",
                 None::<&str>,
-                &Default::default(),
-                &Default::default(),
+                None,
             )
             .unwrap();
 
@@ -1663,11 +1650,7 @@ mod tests {
                 .content_baseline()
                 .expect("baseline written on install");
 
-            assert!(
-                !crate::services::lock::skill_folder_needs_update_confirmation(&skill_dir, &entry)
-            );
-
-            std::fs::write(skill_dir.join("SKILL.md"), "# demo edited\n").unwrap();
+            assert_eq!(baseline, staged_hash);
             assert!(
                 crate::services::lock::skill_folder_needs_update_confirmation(&skill_dir, &entry)
             );
@@ -2319,7 +2302,6 @@ mod tests {
                 .unwrap()
                 .expect("changed content must flag an update");
         assert_eq!(update.latest_sha, "commit-c");
-        assert_ne!(update.remote_digest.as_deref(), Some(digest.as_str()));
     }
 
     #[test]
@@ -2340,7 +2322,6 @@ mod tests {
                 .unwrap()
                 .expect("legacy baseline must keep the commit comparison");
         assert_eq!(update.latest_sha, "commit-new");
-        assert!(update.remote_digest.is_some());
     }
 
     #[test]
@@ -2470,6 +2451,25 @@ mod tests {
     }
 
     #[test]
+    fn zip_keys_isolate_sources_and_refs() {
+        let keys = [
+            ("foo--branch--bar", None),
+            ("foo", Some("bar--default")),
+            ("foo", Some("a/b")),
+            ("foo", Some("a--b")),
+            ("foo", Some("A--B")),
+            ("foo", None),
+        ]
+        .map(|(repo, branch)| {
+            CliService::cache_zip_file_name("alice", repo, branch).to_lowercase()
+        });
+        assert_eq!(
+            keys.iter().collect::<std::collections::HashSet<_>>().len(),
+            keys.len()
+        );
+    }
+
+    #[test]
     fn default_branch_zip_uses_head_url_and_separate_cache_key() {
         assert_eq!(
             CliService::archive_zip_url("owner", "repo", None),
@@ -2479,11 +2479,10 @@ mod tests {
             CliService::archive_zip_url("owner", "repo", Some("main")),
             "https://github.com/owner/repo/archive/refs/heads/main.zip"
         );
-        assert!(
-            CliService::cache_zip_path("owner", "repo", None).ends_with("owner--repo--default.zip")
+        assert_ne!(
+            CliService::cache_zip_path("owner", "repo", None),
+            CliService::cache_zip_path("owner", "repo", Some("main"))
         );
-        assert!(CliService::cache_zip_path("owner", "repo", Some("main"))
-            .ends_with("owner--repo--branch--main.zip"));
     }
 
     #[test]
@@ -2654,7 +2653,6 @@ mod tests {
             name: name.to_string(),
             entry: test_lock_entry(source, Some(&format!("skills/{name}")), Some("old")),
             latest_sha: latest_sha.to_string(),
-            remote_digest: None,
             force: false,
         }
     }
@@ -2663,11 +2661,18 @@ mod tests {
         RepoTreeResponse {
             truncated: false,
             sha: "root".into(),
-            tree: vec![TreeEntry {
-                path: "skills/demo".into(),
-                entry_type: "tree".into(),
-                sha: sha.into(),
-            }],
+            tree: vec![
+                TreeEntry {
+                    path: "skills/demo".into(),
+                    entry_type: "tree".into(),
+                    sha: sha.into(),
+                },
+                TreeEntry {
+                    path: "skills/demo/SKILL.md".into(),
+                    entry_type: "blob".into(),
+                    sha: "blob".into(),
+                },
+            ],
         }
     }
 
@@ -2849,6 +2854,16 @@ mod tests {
             );
             let saved = &SkillLock::read().unwrap().skills["demo"];
             assert_eq!(saved.commit_sha.as_deref(), Some("new"));
+            assert_eq!(
+                saved.content_digest,
+                Some(
+                    CliService::get_content_digest_from_tree(
+                        &test_update_tree("new"),
+                        "skills/demo"
+                    )
+                    .unwrap()
+                )
+            );
             assert!(!crate::services::lock::skill_folder_needs_update_confirmation(&dest, saved));
         });
     }

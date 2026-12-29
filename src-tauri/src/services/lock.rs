@@ -172,10 +172,18 @@ impl SkillLockEntry {
 }
 
 pub fn compute_skill_folder_hash(dir: &Path) -> Result<String, AppError> {
+    folder_hash(dir, false)
+}
+
+pub(super) fn installed_folder_matches(dir: &Path, expected: &str) -> bool {
+    folder_hash(dir, true).is_ok_and(|current| current == expected)
+}
+
+fn folder_hash(dir: &Path, reject_special: bool) -> Result<String, AppError> {
     use sha2::Digest;
 
     let mut files = Vec::new();
-    collect_regular_files(dir, dir, 0, &mut files)?;
+    collect_regular_files(dir, dir, 0, &mut files, reject_special)?;
     files.sort_by(|a, b| {
         a.0.as_os_str()
             .as_encoded_bytes()
@@ -220,6 +228,7 @@ fn collect_regular_files(
     dir: &Path,
     depth: usize,
     out: &mut Vec<(PathBuf, PathBuf)>,
+    reject_special: bool,
 ) -> Result<(), AppError> {
     if depth > MAX_HASH_DEPTH {
         return Err(AppError::BadRequest(format!(
@@ -230,12 +239,20 @@ fn collect_regular_files(
     for entry in std::fs::read_dir(dir).map_err(AppError::Io)? {
         let entry = entry.map_err(AppError::Io)?;
         let file_type = entry.file_type().map_err(AppError::Io)?;
-        if file_type.is_symlink() {
+        if !(file_type.is_file() || file_type.is_dir())
+            || (cfg!(windows) && crate::services::skill::is_symlink_or_junction(&entry.path()))
+        {
+            if reject_special {
+                return Err(AppError::BadRequest(format!(
+                    "Unexpected link or special file: {}",
+                    entry.path().display()
+                )));
+            }
             continue;
         }
         let path = entry.path();
         if file_type.is_dir() {
-            collect_regular_files(root, &path, depth + 1, out)?;
+            collect_regular_files(root, &path, depth + 1, out, reject_special)?;
         } else if file_type.is_file() {
             let ignored = entry
                 .file_name()
