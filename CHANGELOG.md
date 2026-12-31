@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.2] — 2027-01-01
+
+### Changed
+- CLI: npm `skill-zoo@0.6.2` writes temporary files exclusively, restores the exact prior registry when a cache rebuild fails, and removes only links that still match their target on rollback.
+
+### Fixed
+- Installing or updating a skill from GitHub computes the content baseline from staged files and the downloaded repository tree; a failed install restores the previous record and keeps folders that were changed or cannot be read.
+- Update checks share one request, cancel in-flight checks when an update finishes, and discard stale candidates so outdated updates no longer reappear.
+- Archive and import batches reserve their destination paths across preview and apply, check external ownership in previews, deduplicate imports, and report only links that were actually created.
+- Release automation refuses to publish a version lower than the currently distributed one, and Windows filesystem tests run in CI.
+
 ## [1.5.1] — 2026-12-18
 
 ### Changed
