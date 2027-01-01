@@ -345,12 +345,13 @@ function extractFrontmatter(content: string): string | undefined {
     return undefined;
   }
 
-  const end = trimmed.indexOf("---", 3);
+  const body = trimmed.slice(3);
+  const end = body.search(/\n---[ \t]*(?:\r?\n|$)/);
   if (end === -1) {
     return undefined;
   }
 
-  return trimmed.slice(3, end).trim();
+  return body.slice(0, end).trim();
 }
 
 function yamlValueToString(value: unknown): string {

@@ -2,12 +2,21 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { getPaths } from "../src/protocol/paths.js";
-import { computeContentHash, rebuildCache, scanInstalledSkills } from "../src/protocol/scan.js";
+import { computeContentHash, parseSkillMd, rebuildCache, scanInstalledSkills } from "../src/protocol/scan.js";
 import { readCache } from "../src/protocol/store.js";
 import { normalizePath } from "../src/lib/io.js";
 import { createDirLink, makeTempHome, writeJson, writeSkill } from "./helpers.js";
 
 describe("scanInstalledSkills", () => {
+  it("preserves dashes inside a description and fields following it", async () => {
+    const file = path.join(await makeTempHome(), "SKILL.md");
+    await fs.writeFile(file, "---\r\ndescription: Use --- to separate\r\nname: demo\r\n---\r\nbody");
+    expect(await parseSkillMd(file, "fallback")).toEqual({
+      name: "demo",
+      description: "Use --- to separate",
+    });
+  });
+
   it.skipIf(process.platform === "win32")(
     "preserves metadata for directories containing colons",
     async () => {

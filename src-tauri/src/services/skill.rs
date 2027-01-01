@@ -1325,10 +1325,11 @@ impl SkillService {
 
     pub fn extract_frontmatter(content: &str) -> Option<String> {
         let content = content.strip_prefix('\u{feff}').unwrap_or(content).trim();
-        if content.starts_with("---") {
-            let parts: Vec<&str> = content.splitn(3, "---").collect();
-            if parts.len() >= 3 {
-                return Some(parts[1].trim().to_string());
+        let body = content.strip_prefix("---")?;
+        for (offset, _) in body.match_indices("\n---") {
+            let line = body[offset + 1..].lines().next()?;
+            if line.trim_end() == "---" {
+                return Some(body[..offset].trim().to_string());
             }
         }
         None
@@ -3609,6 +3610,15 @@ mod tests {
         assert_eq!(
             SkillService::extract_frontmatter(&bom_body),
             Some("name: demo\ndescription: hi".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_frontmatter_preserves_dashes_in_values() {
+        let fields = "description: Use --- to separate\r\nname: demo";
+        assert_eq!(
+            SkillService::extract_frontmatter(&format!("---\r\n{fields}\r\n---\r\nbody")),
+            Some(fields.to_string())
         );
     }
 
