@@ -414,7 +414,6 @@ impl CliService {
         repo: &str,
         branch: Option<&str>,
     ) -> Result<Option<KnownSkillUpdate>, String> {
-        let old_sha = entry.commit_sha.as_deref();
         let skill_path = entry.skill_path.as_deref().unwrap_or("");
         let Some(new_sha) = Self::get_folder_sha_from_tree(tree, skill_path) else {
             return Err(format!(
@@ -425,11 +424,7 @@ impl CliService {
         };
         let new_digest = Self::get_content_digest_from_tree(tree, skill_path);
 
-        let changed = match (entry.content_digest.as_deref(), new_digest.as_deref()) {
-            (Some(old_digest), Some(new_digest)) => old_digest != new_digest,
-            _ => old_sha.map(|old| old != new_sha).unwrap_or(false),
-        };
-        if changed {
+        if entry.remote_changed(&new_sha, new_digest.as_deref()) == Some(true) {
             Ok(Some(KnownSkillUpdate {
                 name: name.to_string(),
                 entry: entry.clone(),
@@ -1186,7 +1181,7 @@ impl CliService {
         {
             return Ok(ReinstallOutcome::SkippedDrifted);
         }
-        Self::replace_skill_dir_with_rollback(&dest, &tmp_path, || {
+        Self::replace_skill_dir_with_rollback(&dest, &tmp_path, &fresh_hash, || {
             SkillLock::update(|lock| {
                 let entry = lock.skills.get_mut(name).ok_or_else(|| {
                     AppError::NotFound(format!("Skill {name} no longer exists in the lock file"))
@@ -1200,7 +1195,7 @@ impl CliService {
                 entry.commit_sha = Some(skill.latest_sha.clone());
                 entry.content_digest =
                     Self::get_content_digest_from_tree(tree, lock_skill_path.unwrap_or(""));
-                entry.skill_folder_hash = Some(fresh_hash);
+                entry.skill_folder_hash = Some(fresh_hash.clone());
                 Ok(())
             })
         })?;
@@ -1242,6 +1237,7 @@ impl CliService {
     fn replace_skill_dir_with_rollback(
         dest: &Path,
         tmp: &Path,
+        staged_hash: &str,
         commit: impl FnOnce() -> Result<(), AppError>,
     ) -> Result<(), AppError> {
         let backup = if std::fs::symlink_metadata(dest).is_ok() {
@@ -1263,6 +1259,17 @@ impl CliService {
             }
             Err(error) => {
                 if replaced {
+                    if is_symlink_or_junction(dest)
+                        || !crate::services::lock::installed_folder_matches(dest, staged_hash)
+                    {
+                        let original = backup
+                            .as_ref()
+                            .map(|path| format!(" Original remains at {}", path.display()))
+                            .unwrap_or_default();
+                        return Err(AppError::Cli(format!(
+                            "Update failed: {error}. Preserved changed or unreadable directory {}.{original}", dest.display()
+                        )));
+                    }
                     std::fs::rename(dest, tmp).map_err(|restore_error| AppError::Cli(format!(
                         "Update failed: {error}. Could not remove replacement at {}: {restore_error}. Original remains at {}", dest.display(), backup.as_deref().unwrap_or(dest).display()
                     )))?;
@@ -2596,6 +2603,33 @@ mod tests {
     }
 
     #[test]
+    fn failed_update_preserves_a_concurrent_edit_and_original_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let dest = root.path().join("demo");
+        let tmp = tempfile::tempdir_in(root.path()).unwrap();
+        std::fs::create_dir(&dest).unwrap();
+        std::fs::write(dest.join("SKILL.md"), "original").unwrap();
+        std::fs::write(tmp.path().join("SKILL.md"), "replacement").unwrap();
+        let hash = crate::services::lock::compute_skill_folder_hash(tmp.path()).unwrap();
+        let result = CliService::replace_skill_dir_with_rollback(&dest, tmp.path(), &hash, || {
+            std::fs::write(dest.join("draft"), "keep").unwrap();
+            Err(AppError::BadRequest("lock changed".into()))
+        });
+        drop(tmp);
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_to_string(dest.join("draft")).unwrap(), "keep");
+        let backup = std::fs::read_dir(root.path())
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with(".demo.backup."))
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(backup.path().join("SKILL.md")).unwrap(),
+            "original"
+        );
+    }
+
+    #[test]
     fn replace_skill_dir_with_rollback_replaces_existing_dest() {
         let root = tempfile::tempdir().unwrap();
         let dest = root.path().join("demo");
@@ -2605,7 +2639,7 @@ mod tests {
         std::fs::write(dest.join("SKILL.md"), "# Old").unwrap();
         std::fs::write(tmp.join("SKILL.md"), "# New").unwrap();
 
-        CliService::replace_skill_dir_with_rollback(&dest, &tmp, || Ok(())).unwrap();
+        CliService::replace_skill_dir_with_rollback(&dest, &tmp, "", || Ok(())).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(dest.join("SKILL.md")).unwrap(),
@@ -2622,7 +2656,8 @@ mod tests {
         std::fs::create_dir_all(&dest).unwrap();
         std::fs::write(dest.join("SKILL.md"), "# Old").unwrap();
 
-        let result = CliService::replace_skill_dir_with_rollback(&dest, &missing_tmp, || Ok(()));
+        let result =
+            CliService::replace_skill_dir_with_rollback(&dest, &missing_tmp, "", || Ok(()));
 
         assert!(result.is_err());
         assert_eq!(
@@ -2759,11 +2794,7 @@ mod tests {
             .unwrap();
             let lock_path = config::get_agent_lock_file();
             let original_lock = std::fs::read(&lock_path).unwrap();
-            let tmp_path = lock_path.with_file_name(format!(
-                "{}.tmp",
-                lock_path.file_name().unwrap().to_str().unwrap()
-            ));
-            std::fs::create_dir(&tmp_path).unwrap();
+            let _blocked = crate::persistence::block_writes_to(lock_path.clone());
             let repo = home.path().join("downloaded");
             let source = repo.join("skills/demo");
             std::fs::create_dir_all(&source).unwrap();
