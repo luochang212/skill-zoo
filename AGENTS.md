@@ -130,7 +130,7 @@ Skill 以普通文件的形式存在于磁盘上。缓存不是事实来源，�
 
 **Lint：** `bun run lint`（oxlint，correctness、suspicious、perf 规则）
 **Format：** `bun run format`（oxfmt）
-**CI 门禁：** 每个 PR 跑 lint、typecheck、format 检查和测试。`adrkit validate --all` 经 `.githooks/pre-push` 运行，因为 CI 不覆盖 `adr/`。
+**CI 门禁：** 每个 PR 跑 lint、typecheck、format 检查和测试。CI 运行 `adrkit validate --all`，本地安装了 adrkit 时 `.githooks/pre-push` 也运行同一检查。
 
 ## 开发服务器
 
