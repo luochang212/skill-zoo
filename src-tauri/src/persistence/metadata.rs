@@ -36,7 +36,7 @@ impl MetadataStore {
     }
 
     pub fn load_from(path: &Path) -> Result<Self, AppError> {
-        if !path.exists() {
+        if !path.try_exists().map_err(|e| crate::error::io(path, e))? {
             return Ok(Self::empty());
         }
         let content = std::fs::read_to_string(path).map_err(|e| crate::error::io(path, e))?;
@@ -241,7 +241,7 @@ mod tests {
         let path = dir.path().join("metadata.json");
         let original = r#"{"entries":{"repo:owner/repo:demo":{"starred":true,"isMine":true}}}"#;
         std::fs::write(&path, original).expect("write metadata");
-        std::fs::create_dir(dir.path().join("metadata.json.tmp")).expect("block write");
+        let _blocked = crate::persistence::block_writes_to(path.clone());
 
         let store = MetadataStore::load_from(&path).expect("load despite write failure");
 

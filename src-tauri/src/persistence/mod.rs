@@ -17,47 +17,61 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::path::Path;
 
-pub(crate) fn atomic_write(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
-    let tmp_path = temp_sibling(path);
-    {
-        let mut f = std::fs::File::create(&tmp_path)?;
-        std::io::Write::write_all(&mut f, data.as_ref())?;
-        f.sync_all()?;
-    }
-    std::fs::rename(&tmp_path, path)
-}
+#[cfg(any(test, feature = "test-helpers"))]
+static BLOCKED_WRITES: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
 
-fn temp_sibling(path: &Path) -> std::path::PathBuf {
-    let tmp_name = format!("{}.tmp", path.file_name().unwrap().to_str().unwrap());
-    path.with_file_name(&tmp_name)
-}
-
-#[cfg(unix)]
-pub(crate) fn atomic_write_private(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-
-    let tmp_path = temp_sibling(path);
-    if let Err(e) = std::fs::remove_file(&tmp_path) {
-        if e.kind() != std::io::ErrorKind::NotFound {
-            return Err(e);
+#[cfg(any(test, feature = "test-helpers"))]
+#[must_use]
+pub fn block_writes_to(path: std::path::PathBuf) -> impl Drop {
+    struct Block(std::path::PathBuf);
+    impl Drop for Block {
+        fn drop(&mut self) {
+            BLOCKED_WRITES
+                .lock()
+                .unwrap()
+                .retain(|path| path != &self.0);
         }
     }
-    {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp_path)?;
-        std::io::Write::write_all(&mut f, data.as_ref())?;
-        f.sync_all()?;
-    }
-    std::fs::rename(&tmp_path, path)
+    BLOCKED_WRITES.lock().unwrap().push(path.clone());
+    Block(path)
 }
 
-#[cfg(not(unix))]
+pub(crate) fn atomic_write(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    persist_bytes(path, data.as_ref(), &mut builder)
+}
+
 pub(crate) fn atomic_write_private(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
-    atomic_write(path, data)
+    persist_bytes(path, data.as_ref(), &mut tempfile::Builder::new())
+}
+
+fn persist_bytes(
+    path: &Path,
+    data: &[u8],
+    builder: &mut tempfile::Builder<'_, '_>,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().unwrap_or(Path::new("."));
+    let mut file = builder.suffix(".tmp").tempfile_in(parent)?;
+    file.write_all(data)?;
+    file.as_file().sync_all()?;
+    #[cfg(any(test, feature = "test-helpers"))]
+    if BLOCKED_WRITES
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|blocked| blocked == path)
+    {
+        return Err(std::io::Error::other("write blocked by test"));
+    }
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(())
 }
 
 pub fn normalize_path_separators(path: &str) -> String {
@@ -146,9 +160,11 @@ impl SkillCache {
         self.by_id.get(id).and_then(|index| self.skills.get(*index))
     }
 
-    pub fn replace_all(&mut self, skills: Vec<SkillCacheEntry>) {
-        self.skills = skills;
-        self.rebuild_index();
+    pub fn replace_and_save(&mut self, skills: Vec<SkillCacheEntry>) -> Result<(), AppError> {
+        let next = Self::from_entries(skills);
+        next.save()?;
+        *self = next;
+        Ok(())
     }
 
     pub fn upsert(&mut self, entry: SkillCacheEntry) {
@@ -380,6 +396,17 @@ mod credential_file_permissions_tests {
     }
 
     #[test]
+    fn atomic_writes_leave_neighboring_user_files_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("SKILL.md");
+        let neighbor = dir.path().join("SKILL.md.tmp");
+        std::fs::write(&neighbor, "draft").unwrap();
+        atomic_write(&path, "published").unwrap();
+        assert_eq!(std::fs::read_to_string(&neighbor).unwrap(), "draft");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "published");
+    }
+
+    #[test]
     fn credential_bearing_writes_are_owner_only() {
         let home = tempfile::tempdir().unwrap();
         crate::config::with_test_home(home.path(), || {
@@ -395,7 +422,7 @@ mod credential_file_permissions_tests {
             std::fs::set_permissions(&tmp_path, std::fs::Permissions::from_mode(0o666)).unwrap();
             settings.save().unwrap();
             assert!(owner_only(&settings_path));
-            assert!(!tmp_path.exists());
+            assert_eq!(std::fs::read(&tmp_path).unwrap(), b"stale");
 
             let tx_dir = home.path().join("tx");
             std::fs::create_dir(&tx_dir).unwrap();

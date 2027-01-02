@@ -149,7 +149,7 @@ fn remove_external_import_store_link_for_target(
 ) -> Result<usize, crate::error::AppError> {
     let link_path = store_dir.join(SkillService::agent_link_name(directory));
     if is_symlink_or_junction(&link_path) && link_points_to_import_source(&link_path, source_path) {
-        SkillService::safe_remove(&link_path)?;
+        SkillService::remove_link(&link_path)?;
         return Ok(1);
     }
     Ok(0)
@@ -959,11 +959,7 @@ pub async fn update_skill(
     let started_at = chrono::Utc::now().to_rfc3339();
     let requested_skills = vec![skill.directory.clone()];
 
-    let up_to_date = match (&lock_entry.content_digest, &new_digest) {
-        (Some(current_digest), Some(latest_digest)) => current_digest == latest_digest,
-        _ => lock_entry.commit_sha.as_deref() == Some(&new_sha),
-    };
-    if up_to_date {
+    if lock_entry.remote_changed(&new_sha, new_digest.as_deref()) == Some(false) {
         let result = crate::services::cli::UpdateResult::empty();
         record_update_history_with_started_at(started_at, "single", requested_skills, &result);
 
@@ -3240,8 +3236,9 @@ mod tests {
                 },
             );
 
-            let blocked = config::get_app_config_dir().join("skills-cache.json.tmp");
-            std::fs::create_dir_all(&blocked).expect("block cache persist");
+            let blocked = crate::persistence::block_writes_to(
+                config::get_app_config_dir().join("skills-cache.json"),
+            );
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -3255,7 +3252,7 @@ mod tests {
                     ],
                 ))
                 .expect("remove skills");
-            std::fs::remove_dir(&blocked).expect("unblock cache persist");
+            drop(blocked);
 
             assert!(result.removed.is_empty());
             assert_eq!(result.failed.len(), 2);
@@ -3327,15 +3324,16 @@ mod tests {
                 assert!(updated.apps.get("claude-code").copied().unwrap_or(false));
             }
 
-            let blocked = config::get_app_config_dir().join("skills-cache.json.tmp");
-            std::fs::create_dir_all(&blocked).expect("block cache persist");
+            let blocked = crate::persistence::block_writes_to(
+                config::get_app_config_dir().join("skills-cache.json"),
+            );
             let result = batch_unlink_skills_impl(
                 &state,
                 vec!["ssot:demo".to_string()],
                 "claude-code".into(),
             )
             .expect("batch unlink tolerates cache persist failure");
-            std::fs::remove_dir(&blocked).expect("unblock cache persist");
+            drop(blocked);
             assert_eq!(result.unlinked, vec!["ssot:demo".to_string()]);
 
             drop(
@@ -3517,12 +3515,12 @@ mod tests {
                         source_path: source.to_string_lossy().into_owned(),
                         directory: "alias".into(),
                     });
-                } else {
-                    std::fs::create_dir_all(
-                        config::get_app_config_dir().join("skills-cache.json.tmp"),
-                    )
-                    .unwrap();
                 }
+                let _blocked = (!duplicate).then(|| {
+                    crate::persistence::block_writes_to(
+                        config::get_app_config_dir().join("skills-cache.json"),
+                    )
+                });
                 let result = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
@@ -3591,12 +3589,11 @@ mod tests {
                         values: Default::default(),
                     },
                 );
-                if fail_cache {
-                    std::fs::create_dir_all(
-                        config::get_app_config_dir().join("skills-cache.json.tmp"),
+                let _blocked = fail_cache.then(|| {
+                    crate::persistence::block_writes_to(
+                        config::get_app_config_dir().join("skills-cache.json"),
                     )
-                    .unwrap();
-                }
+                });
                 let result = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()

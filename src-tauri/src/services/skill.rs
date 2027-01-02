@@ -420,6 +420,26 @@ fn resolve_link_target(
     }
 }
 
+fn can_clean_missing_ssot_link(link: &Path) -> bool {
+    let Ok(raw) = std::fs::read_link(link) else {
+        return false;
+    };
+    let target = resolve_link_target(link, raw);
+    if !target.starts_with(config::get_agents_skills_dir()) {
+        return false;
+    }
+    let (Some(parent), Some(name)) = (target.parent(), target.file_name().and_then(|n| n.to_str()))
+    else {
+        return false;
+    };
+    let prefix = format!(".{name}.backup.");
+    let Ok(mut entries) = std::fs::read_dir(parent) else {
+        return false;
+    };
+    entries.all(|entry| entry.is_ok_and(|e| !e.file_name().to_string_lossy().starts_with(&prefix)))
+        && matches!(link.try_exists(), Ok(false))
+}
+
 pub(crate) fn is_app_owned_link(
     link_path: &std::path::Path,
     ssot_root: &std::path::Path,
@@ -873,23 +893,20 @@ impl SkillService {
         let entries = tokio::task::spawn_blocking(move || {
             config::with_restored_context(test_home, snapshot, || {
                 let mut entries: Vec<SkillCacheEntry> = Vec::new();
-                Self::scan_filesystem_into(&mut entries, &prior);
-                Self::scan_external_imports_into(&mut entries, &prior);
+                Self::scan_filesystem_into(&mut entries, &prior)?;
                 Self::scan_plugin_skills_into(&mut entries);
-                entries
+                Ok::<_, AppError>(entries)
             })
         })
         .await
-        .map_err(|e| AppError::Parse(format!("Cache rebuild panicked: {e}")))?;
+        .map_err(|e| AppError::Parse(format!("Cache rebuild panicked: {e}")))??;
 
         let mut new_cache = cache
             .write()
             .map_err(|e| AppError::Parse(format!("Cache lock: {e}")))?;
 
-        new_cache.replace_all(entries);
-        new_cache.save()?;
-
         Self::reload_metadata(metadata)?;
+        new_cache.replace_and_save(entries)?;
         let m = metadata
             .read()
             .map_err(|e| AppError::Parse(format!("Metadata lock: {e}")))?;
@@ -932,10 +949,16 @@ impl SkillService {
         Self::read_all_skills(cache, metadata)
     }
 
-    fn scan_filesystem_into(entries: &mut Vec<SkillCacheEntry>, prior: &PriorHashMap) {
+    fn scan_filesystem_into(
+        entries: &mut Vec<SkillCacheEntry>,
+        prior: &PriorHashMap,
+    ) -> Result<(), AppError> {
         let mut scan_dirs: Vec<(PathBuf, Option<String>)> = Vec::new();
         let agents_dir = config::get_agents_skills_dir();
-        if agents_dir.exists() {
+        if agents_dir
+            .try_exists()
+            .map_err(|e| error::io(&agents_dir, e))?
+        {
             scan_dirs.push((agents_dir, None));
         }
         for agent in config::agents().iter() {
@@ -945,23 +968,9 @@ impl SkillService {
                 }
             }
         }
-        if scan_dirs.is_empty() {
-            return;
-        }
-
-        let lock = SkillLock::read().ok();
-        let imports = ExternalImports::load().ok();
-        let imports_by_source: HashMap<String, &ExternalImportEntry> = imports
-            .as_ref()
-            .map(|i| {
-                i.imports
-                    .values()
-                    .filter_map(|entry| {
-                        directory_identity(Path::new(&entry.source_path)).map(|key| (key, entry))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let lock = SkillLock::read()?;
+        let imports = ExternalImports::load()?;
+        let imports_by_source = Self::imports_by_source(&imports);
 
         let mut seen_ids: HashSet<String> = HashSet::new();
         for (scan_dir, agent_id) in &scan_dirs {
@@ -970,17 +979,10 @@ impl SkillService {
                 entries,
                 &mut seen_ids,
                 scan_dir,
-                (&imports_by_source, lock.as_ref(), prior),
+                (&imports_by_source, &lock, prior),
                 agent_id.as_deref(),
-            );
+            )?;
         }
-    }
-
-    fn scan_external_imports_into(entries: &mut Vec<SkillCacheEntry>, prior: &PriorHashMap) {
-        let Ok(imports) = ExternalImports::load() else {
-            return;
-        };
-        let mut seen_ids: HashSet<String> = entries.iter().map(|entry| entry.id.clone()).collect();
         for import in imports.imports.values() {
             if external_source_under_ssot(Path::new(&import.source_path)) {
                 continue;
@@ -992,6 +994,17 @@ impl SkillService {
                 entries.push(entry);
             }
         }
+        Ok(())
+    }
+
+    fn imports_by_source(imports: &ExternalImports) -> HashMap<String, &ExternalImportEntry> {
+        imports
+            .imports
+            .values()
+            .filter_map(|entry| {
+                directory_identity(Path::new(&entry.source_path)).map(|key| (key, entry))
+            })
+            .collect()
     }
 
     fn scan_plugin_skills_into(entries: &mut Vec<SkillCacheEntry>) {
@@ -1198,23 +1211,33 @@ impl SkillService {
         scan_root: &PathBuf,
         scan_sources: (
             &HashMap<String, &ExternalImportEntry>,
-            Option<&SkillLock>,
+            &SkillLock,
             &PriorHashMap,
         ),
         agent_id: Option<&str>,
-    ) {
+    ) -> Result<(), AppError> {
         let (imports_by_source, lock, prior) = scan_sources;
-        let Ok(dir_entries) = std::fs::read_dir(dir) else {
-            return;
+        let dir_entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(_) if agent_id.is_some() => return Ok(()),
+            Err(e) => return Err(error::io(dir, e)),
         };
-        for entry in dir_entries.flatten() {
-            let path = entry.path();
+        for entry in dir_entries {
+            let path = match entry {
+                Ok(entry) => entry.path(),
+                Err(_) if agent_id.is_some() => continue,
+                Err(e) => return Err(error::io(dir, e)),
+            };
             if is_symlink_or_junction(&path) {
-                if !path.exists() {
-                    if is_app_owned_link(&path, &config::get_agents_skills_dir(), &[]) {
-                        let _ = Self::safe_remove(&path);
+                match path.try_exists() {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        if can_clean_missing_ssot_link(&path) {
+                            let _ = Self::remove_link(&path);
+                        }
+                        continue;
                     }
-                    continue;
+                    Err(_) => continue,
                 }
                 if let Some(target) = directory_identity(&path) {
                     if let Some(import) = imports_by_source.get(&target) {
@@ -1267,9 +1290,10 @@ impl SkillService {
                     scan_root,
                     scan_sources,
                     agent_id,
-                );
+                )?;
             }
         }
+        Ok(())
     }
 
     /// Only the YAML frontmatter at the very top of SKILL.md is used for
@@ -1781,15 +1805,9 @@ impl SkillService {
         skill_roots: &[(PathBuf, PathBuf, Option<String>)],
         prior: &PriorHashMap,
     ) -> Result<Vec<SkillCacheEntry>, AppError> {
-        let lock = SkillLock::read().ok();
-        let imports = ExternalImports::load().unwrap_or_default();
-        let imports_by_source: HashMap<_, _> = imports
-            .imports
-            .values()
-            .filter_map(|entry| {
-                directory_identity(Path::new(&entry.source_path)).map(|key| (key, entry))
-            })
-            .collect();
+        let lock = SkillLock::read()?;
+        let imports = ExternalImports::load()?;
+        let imports_by_source = Self::imports_by_source(&imports);
         let mut entries = Vec::with_capacity(skill_roots.len());
         for (skill_root, scan_root, agent_id) in skill_roots {
             if skill_root
@@ -1811,7 +1829,7 @@ impl SkillService {
                 skill_root,
                 scan_root,
                 agent_id.as_deref(),
-                lock.as_ref(),
+                &lock,
                 prior,
             )?);
         }
@@ -1906,13 +1924,13 @@ impl SkillService {
         agent_id: Option<&str>,
         prior: Option<&PriorHashMap>,
     ) -> Result<SkillCacheEntry, AppError> {
-        let lock = SkillLock::read().ok();
+        let lock = SkillLock::read()?;
         let empty = PriorHashMap::new();
         Self::scan_skill_root_with_lock(
             skill_root,
             scan_root,
             agent_id,
-            lock.as_ref(),
+            &lock,
             prior.unwrap_or(&empty),
         )
     }
@@ -1921,7 +1939,7 @@ impl SkillService {
         skill_root: &Path,
         scan_root: &Path,
         agent_id: Option<&str>,
-        lock: Option<&SkillLock>,
+        lock: &SkillLock,
         prior: &PriorHashMap,
     ) -> Result<SkillCacheEntry, AppError> {
         let (dir_name, yaml_name, description) =
@@ -1936,9 +1954,11 @@ impl SkillService {
             .to_string();
         let relative_dir = relative_dir.replace('\\', "/");
 
-        let lock_entry = lock
-            .filter(|_| agent_id.is_none())
-            .and_then(|lock| lock.skills.get(&relative_dir));
+        let lock_entry = if agent_id.is_none() {
+            lock.skills.get(&relative_dir)
+        } else {
+            None
+        };
 
         let (repo_owner, repo_name, source_url) = lock_entry
             .map(|e| e.to_repo_info())
@@ -2134,23 +2154,18 @@ impl SkillService {
         statuses
     }
 
-    pub(crate) fn safe_remove(path: &std::path::Path) -> Result<(), AppError> {
-        if is_symlink_or_junction(path) {
-            #[cfg(unix)]
-            {
-                std::fs::remove_file(path).map_err(|e| error::io(path, e))
-            }
-            #[cfg(windows)]
-            {
-                std::fs::remove_dir(path).map_err(|e| error::io(path, e))
-            }
-        } else if path.is_dir() {
-            std::fs::remove_dir_all(path).map_err(|e| error::io(path, e))
-        } else if path.exists() {
-            std::fs::remove_file(path).map_err(|e| error::io(path, e))
-        } else {
-            Ok(())
+    pub(crate) fn remove_link(path: &Path) -> Result<(), AppError> {
+        if !is_symlink_or_junction(path) {
+            return Err(AppError::BadRequest(format!(
+                "Refusing to unlink a non-link: {}",
+                path.display()
+            )));
         }
+        #[cfg(unix)]
+        let result = std::fs::remove_file(path);
+        #[cfg(windows)]
+        let result = std::fs::remove_dir(path);
+        result.map_err(|e| error::io(path, e))
     }
 
     fn create_link_to_target(
@@ -2202,7 +2217,7 @@ impl SkillService {
                     && (symlink_target_matches(&symlink_path, target_path)
                         || raw_symlink_target_matches(&symlink_path, target_path))
                 {
-                    Self::safe_remove(&symlink_path)?;
+                    Self::remove_link(&symlink_path)?;
                     removed += 1;
                 }
             }
@@ -2247,11 +2262,10 @@ impl SkillService {
                     symlink_path.display()
                 )));
             }
-            Self::safe_remove(&symlink_path)?;
             Self::create_link_to_target(&target_path, &symlink_path)?;
         } else if is_symlink_or_junction(&symlink_path) {
             if symlink_target_state(&symlink_path, &target_path) == LinkTargetState::Matches {
-                Self::safe_remove(&symlink_path)?;
+                Self::remove_link(&symlink_path)?;
             }
         } else if symlink_path.exists() {
             return Err(AppError::BadRequest(format!(
@@ -2552,8 +2566,7 @@ mod tests {
             imports.save().unwrap();
             let mut entries = Vec::new();
             let prior = super::PriorHashMap::new();
-            super::SkillService::scan_filesystem_into(&mut entries, &prior);
-            super::SkillService::scan_external_imports_into(&mut entries, &prior);
+            super::SkillService::scan_filesystem_into(&mut entries, &prior).unwrap();
             assert_eq!(entries.len(), 1);
             assert_eq!(entries[0].id, "external:demo");
             assert_eq!(entries[0].origin, "external");
@@ -2786,6 +2799,28 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
+    fn scan_preserves_agent_links_after_update_stops_between_renames() {
+        let root = tempfile::tempdir().unwrap();
+        let skill = root.path().join(".agents/skills/demo");
+        let link = root.path().join(".claude/skills/demo");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::fs::write(skill.join("SKILL.md"), "original").unwrap();
+        std::os::unix::fs::symlink(&skill, &link).unwrap();
+        let backup = skill.with_file_name(".demo.backup.1.2.0");
+        std::fs::rename(&skill, &backup).unwrap();
+        crate::config::with_test_home(root.path(), || {
+            SkillService::scan_filesystem_into(&mut Vec::new(), &PriorHashMap::new()).unwrap();
+        });
+        std::fs::rename(backup, skill).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(link.join("SKILL.md")).unwrap(),
+            "original"
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn scan_keeps_foreign_dangling_links_but_cleans_app_owned_ones() {
         let root = tempfile::tempdir().expect("tempdir");
         let home = root.path();
@@ -2795,6 +2830,8 @@ mod tests {
 
         let claude = home.join(".claude").join("skills");
         std::fs::create_dir_all(&claude).expect("create agent dir");
+        let loop_path = home.join(".agents/skills/loop");
+        std::os::unix::fs::symlink(&loop_path, &loop_path).unwrap();
         std::os::unix::fs::symlink(home.join("elsewhere").join("notes"), claude.join("foreign"))
             .expect("foreign link");
         std::os::unix::fs::symlink(
@@ -2806,13 +2843,14 @@ mod tests {
         crate::config::with_test_home(home, || {
             let mut entries = Vec::new();
             let prior = PriorHashMap::new();
-            SkillService::scan_filesystem_into(&mut entries, &prior);
+            SkillService::scan_filesystem_into(&mut entries, &prior).unwrap();
             assert!(
                 entries.iter().any(|e| e.id == "ssot:demo"),
                 "real SSOT skill should be scanned"
             );
         });
 
+        assert!(loop_path.symlink_metadata().is_ok());
         assert!(
             claude.join("foreign").symlink_metadata().is_ok(),
             "foreign dangling link must survive the scan"
@@ -3022,6 +3060,16 @@ mod tests {
     }
 
     #[test]
+    fn link_cleanup_refuses_a_replacement_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("demo");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("notes"), "mine").unwrap();
+        assert!(SkillService::remove_link(&path).is_err());
+        assert_eq!(std::fs::read_to_string(path.join("notes")).unwrap(), "mine");
+    }
+
+    #[test]
     fn staged_agent_link_removal_reports_a_missing_backup() {
         let root = tempfile::tempdir().expect("tempdir");
         let agent_dir = root.path().join("agent/skills");
@@ -3035,7 +3083,7 @@ mod tests {
         )
         .unwrap();
         let backup = staged.moved_links[0].1.clone();
-        SkillService::safe_remove(&backup).unwrap();
+        SkillService::remove_link(&backup).unwrap();
 
         let error = staged.rollback().unwrap_err().to_string();
 
@@ -3202,7 +3250,7 @@ mod tests {
         std::os::unix::fs::symlink(&missing_target, &link_path).expect("create dangling symlink");
 
         if symlink_target_state(&link_path, &expected_target) == LinkTargetState::Matches {
-            SkillService::safe_remove(&link_path).expect("remove link");
+            SkillService::remove_link(&link_path).expect("remove link");
         }
 
         assert!(is_symlink_or_junction(&link_path));

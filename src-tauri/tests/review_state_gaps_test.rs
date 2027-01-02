@@ -2,6 +2,69 @@ mod common;
 use common::*;
 use skill_zoo_lib::config;
 use std::sync::RwLock;
+
+#[test]
+fn rebuild_preserves_last_good_cache_on_input_or_publication_failure() {
+    for failed_file in [
+        "skills-cache.json",
+        "imports.json",
+        "metadata.json",
+        "lock",
+        "ssot",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        config::with_test_home(tmp.path(), || {
+            let cache = RwLock::new(SkillCache::from_entries(vec![make_cache_entry(
+                "ssot:prior",
+                "prior",
+                "prior",
+            )]));
+            let metadata = RwLock::new(MetadataStore {
+                entries: Default::default(),
+            });
+            let config_dir = config::get_app_config_dir();
+            let cache_file = config_dir.join("skills-cache.json");
+            cache.read().unwrap().save().unwrap();
+            let previous = std::fs::read(&cache_file).unwrap();
+            let skill = config::get_agents_skills_dir().join("new");
+            std::fs::create_dir_all(&skill).unwrap();
+            std::fs::write(skill.join("SKILL.md"), "# new").unwrap();
+            if failed_file == "skills-cache.json" {
+                std::fs::remove_file(&cache_file).unwrap();
+                std::fs::create_dir(&cache_file).unwrap();
+            } else if failed_file == "ssot" {
+                let root = config::get_agents_skills_dir();
+                std::fs::rename(&root, root.with_extension("old")).unwrap();
+                std::fs::write(root, "not a directory").unwrap();
+            } else {
+                let path = if failed_file == "lock" {
+                    config::get_agent_lock_file()
+                } else {
+                    config_dir.join(failed_file)
+                };
+                std::fs::write(path, "{").unwrap();
+            }
+            let result = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(SkillService::rebuild_cache(
+                    &cache,
+                    &metadata,
+                    &tokio::sync::Mutex::new(()),
+                ));
+            assert!(result.is_err(), "{failed_file}");
+            assert!(
+                cache.read().unwrap().find_by_id("ssot:prior").is_some(),
+                "{failed_file}"
+            );
+            if failed_file != "skills-cache.json" {
+                assert_eq!(std::fs::read(cache_file).unwrap(), previous);
+            }
+        });
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn merge_rejects_directory_links_without_removing_originals() {

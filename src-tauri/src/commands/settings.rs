@@ -553,8 +553,7 @@ fn refresh_cached_agent_apps(state: &AppState) -> Result<(), CommandError> {
         entry.apps =
             crate::services::skill::SkillService::detect_agents(&entry.directory, &entry.home_path);
     }
-    cache.replace_all(entries);
-    cache.save().map_err(CommandError::from)
+    cache.replace_and_save(entries).map_err(CommandError::from)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1268,16 +1267,12 @@ fn skill_update_status(
     mut checked: CheckedRemoteSkill,
 ) -> SkillUpdateStatus {
     let current_sha = entry.commit_sha.clone();
-    let has_update = if let (Some(latest_digest), Some(current_digest)) =
-        (&checked.latest_digest, &entry.content_digest)
-    {
-        latest_digest != current_digest
-    } else {
-        match (&checked.latest_sha, &current_sha) {
-            (Some(latest), Some(current)) => latest != current,
-            _ => false,
-        }
-    };
+    let has_update = checked.check_error.is_none()
+        && checked
+            .latest_sha
+            .as_deref()
+            .and_then(|sha| entry.remote_changed(sha, checked.latest_digest.as_deref()))
+            == Some(true);
     if current_sha.is_none() && checked.latest_sha.is_some() && checked.check_error.is_none() {
         checked.check_error_code = Some("missingBaseline".into());
         checked.check_error = Some(
@@ -1318,6 +1313,25 @@ mod skill_update_check_tests {
         assert_eq!(status.current_sha, None);
         assert!(!status.has_update);
         assert_eq!(entry.commit_sha, None);
+    }
+
+    #[test]
+    fn unpaired_digest_cannot_be_both_an_update_and_a_missing_baseline() {
+        let entry: SkillLockEntry = serde_json::from_value(
+            serde_json::json!({"source":"owner/repo","contentDigest":"old"}),
+        )
+        .unwrap();
+        let status = skill_update_status(
+            "demo",
+            &entry,
+            CheckedRemoteSkill::ok(
+                Some("new".into()),
+                Some("changed".into()),
+                "owner/repo".into(),
+            ),
+        );
+        assert_eq!(status.check_error_code.as_deref(), Some("missingBaseline"));
+        assert!(!status.has_update);
     }
 
     #[test]

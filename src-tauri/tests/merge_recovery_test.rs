@@ -42,12 +42,9 @@ fn merge_save_failures_preserve_originals_links_and_user_flags() {
             });
             cache.read().unwrap().save().unwrap();
             metadata.read().unwrap().save().unwrap();
-            std::fs::create_dir_all(
-                config::get_app_config_dir()
-                    .join(store)
-                    .with_extension("json.tmp"),
-            )
-            .unwrap();
+            let _blocked = skill_zoo_lib::persistence::block_writes_to(
+                config::get_app_config_dir().join(store),
+            );
             let error = SkillService::merge_duplicates_to_ssot(
                 "demo",
                 &cache,

@@ -72,7 +72,7 @@ impl SkillLock {
 
     pub fn read() -> Result<Self, AppError> {
         let path = config::get_agent_lock_file();
-        if !path.exists() {
+        if !path.try_exists().map_err(AppError::Io)? {
             return Ok(Self {
                 extra: BTreeMap::new(),
                 version: SUPPORTED_LOCK_VERSION,
@@ -126,6 +126,14 @@ impl SkillLock {
 }
 
 impl SkillLockEntry {
+    pub fn remote_changed(&self, latest_sha: &str, latest_digest: Option<&str>) -> Option<bool> {
+        let installed_sha = self.commit_sha.as_deref()?;
+        Some(match (self.content_digest.as_deref(), latest_digest) {
+            (Some(old), Some(new)) => old != new,
+            _ => installed_sha != latest_sha,
+        })
+    }
+
     pub fn parse_source_owner_name(&self) -> (Option<String>, Option<String>) {
         let src = match &self.source {
             Some(s) => s.as_str(),

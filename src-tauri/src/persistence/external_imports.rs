@@ -48,7 +48,7 @@ impl ExternalImports {
     }
 
     pub fn load_from(path: &Path) -> Result<Self, AppError> {
-        if !path.exists() {
+        if !path.try_exists().map_err(|e| error::io(path, e))? {
             return Ok(Self::default());
         }
         let content = std::fs::read_to_string(path).map_err(|e| error::io(path, e))?;

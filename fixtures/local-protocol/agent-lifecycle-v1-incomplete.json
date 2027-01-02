@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "committed": false,
+  "before": { "settings.json": null },
+  "after": { "settings.json": "{}", "imports.json": "{}" }
+}

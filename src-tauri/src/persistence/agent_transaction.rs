@@ -111,7 +111,7 @@ fn write_snapshots(
         let path = dir.join(name);
         if let Some(bytes) = content {
             super::atomic_write_private(&path, bytes).map_err(|e| error::io(&path, e))?;
-        } else if path.exists() {
+        } else if path.try_exists().map_err(|e| error::io(&path, e))? {
             std::fs::remove_file(&path).map_err(|e| error::io(&path, e))?;
         }
     }
@@ -130,6 +130,11 @@ pub fn recover(dir: &Path) -> Result<(), AppError> {
     if journal.version != 1 {
         return Err(AppError::BadRequest(
             "Upgrade Skill Zoo to recover this agent lifecycle".into(),
+        ));
+    }
+    if journal.before.keys().ne(journal.after.keys()) {
+        return Err(AppError::BadRequest(
+            "Incomplete agent lifecycle snapshots".into(),
         ));
     }
     if journal
@@ -204,8 +209,8 @@ fn commit_with(
     if checkpoint(journal.after.len() + 1).is_err() {
         return Ok(());
     }
-    if let Err(e) = recover(dir) {
-        eprintln!("Committed agent lifecycle requires recovery: {e}");
+    if let Err(e) = std::fs::remove_file(&path) {
+        eprintln!("Committed agent lifecycle requires cleanup: {e}");
     }
     Ok(())
 }
@@ -256,6 +261,37 @@ mod tests {
             std::fs::read_to_string(tmp.path().join("settings.json")).unwrap(),
             "new state"
         );
+    }
+
+    #[test]
+    fn incomplete_snapshot_never_partially_replays() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let journal = tmp.path().join("agent-lifecycle.json");
+        std::fs::write(&path, "keep").unwrap();
+        std::fs::write(
+            &journal,
+            include_bytes!("../../../fixtures/local-protocol/agent-lifecycle-v1-incomplete.json"),
+        )
+        .unwrap();
+        assert!(recover(tmp.path()).is_err());
+        assert!(journal.exists());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "keep");
+    }
+
+    #[test]
+    fn successful_commit_does_not_replay_over_a_later_edit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("settings.json");
+        let after = BTreeMap::from([("settings.json".into(), Some("new".into()))]);
+        commit_with(tmp.path(), after, |stage| {
+            if stage == 2 {
+                std::fs::write(&path, "later edit").unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "later edit");
     }
 
     #[test]

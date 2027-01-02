@@ -1362,11 +1362,7 @@ mod tests {
                         "manifest" => config::get_archive_manifest_file(),
                         _ => config::get_app_config_dir().join(file),
                     };
-                    std::fs::create_dir_all(destination.with_file_name(format!(
-                        "{}.tmp",
-                        destination.file_name().unwrap().to_string_lossy()
-                    )))
-                    .unwrap();
+                    let _blocked = crate::persistence::block_writes_to(destination.clone());
 
                     let error = if restoring {
                         restore_one(&state, archive_id.clone()).unwrap_err()
@@ -1433,8 +1429,9 @@ mod tests {
             lock.skills.insert(entry.directory.clone(), independent);
             lock.write().unwrap();
             let before = serde_json::to_value(&lock).unwrap();
-            std::fs::create_dir_all(config::get_app_config_dir().join("metadata.json.tmp"))
-                .unwrap();
+            let _blocked = crate::persistence::block_writes_to(
+                config::get_app_config_dir().join("metadata.json"),
+            );
 
             let archive_id = ArchiveManifest::make_archive_id(&entry.id, &entry.directory);
             assert!(restore_one(&state, archive_id.clone()).is_err());
