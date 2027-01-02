@@ -5,11 +5,11 @@ description = "Local GUI tool for managing Agent Skills"
 authors = ["luochang212"]
 license = "MIT"
 edition = "2021"
-# Matches the highest MSRV in Cargo.lock (currently notify 9.0 at
-# 1.91; tauri 2.12 / muda at 1.90). `rust-version` is advisory metadata that cargo
+# Matches the highest MSRV in Cargo.lock (currently cargo-platform 0.3.5 at
+# 1.97; mockito 1.8 / parking_lot 0.13 at 1.95). `rust-version` is advisory metadata that cargo
 # does not enforce against dependencies, so a lower value would only mislead
 # anyone deciding which toolchain to install.
-rust-version = "1.91.0"
+rust-version = "1.97.0"
 
 [lib]
 name = "skill_zoo_lib"

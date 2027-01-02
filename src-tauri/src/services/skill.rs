@@ -348,16 +348,13 @@ impl From<SkillCacheEntry> for InstalledSkill {
 
 #[inline]
 pub fn is_symlink_or_junction(path: &std::path::Path) -> bool {
-    if path.is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
-        junction::exists(path).unwrap_or(false)
+        path.is_symlink() || junction::exists(path).unwrap_or(false)
     }
     #[cfg(not(windows))]
     {
-        false
+        path.is_symlink()
     }
 }
 
