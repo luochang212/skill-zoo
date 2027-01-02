@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.3] — 2027-01-02
+
+### Changed
+- State files are written through exclusive temporary files, so a neighboring `.tmp` draft is left untouched.
+- `skill-zoo doctor` reports a leftover desktop update backup as a warning and leaves it untouched.
+- CI validates the architecture decision records on every push.
+
+### Fixed
+- Crash recovery stops before any write when a lifecycle journal's before and after snapshots name different files, leaving the journal in place. A successful lifecycle commit removes the journal directly.
+- When an update rollback cannot restore the previous folder, a changed or unreadable replacement is kept alongside the original backup for manual recovery. Agent links stay in place while an update backup remains.
+- A cache rebuild that hits a lock, import registry, or SSOT read error reports the error and keeps the last good cache. Optional agent directories remain tolerant of read errors.
+- Cleanup never unlinks a path that is not a link, and a missing library link is removed only when its skill has no update backup.
+- Front matter closes only at a standalone `---` line, so dashes inside a value no longer end the header early.
+- Remote change detection falls back to commit SHAs when a content digest is unpaired, so a skill is no longer reported as updateable on digest presence alone.
+- CLI: state-file errors are propagated instead of hidden, and lifecycle journals and atomic writes use exclusive temporary names so sibling drafts are untouched.
+
 ## [1.5.2] — 2027-01-01
 
 ### Changed
