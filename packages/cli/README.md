@@ -72,7 +72,7 @@ skill-zoo list --issue conflict
 
 Run `archive` and `restore` with `--dry-run` first. In non-interactive shells, write commands require `--yes`.
 
-`doctor` reports `ok`, `warn`, or `error`. Warnings are advisory; errors should block automation and write operations until resolved.
+`doctor` reports `ok`, `warn`, or `error`. An `update-backup` warning identifies a leftover desktop update backup. Compare it with the installed directory before restoring any files. `doctor fix` leaves backups untouched. Warnings are advisory; errors should block automation and write operations until resolved.
 
 `doctor fix` repairs only low-risk health issues: stale skill cache and invalid symlinks that should point at an existing Skill Zoo skill. It never moves or deletes real skill directories.
 

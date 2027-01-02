@@ -1,3 +1,4 @@
+import { promises as fs } from "node:fs";
 import path from "node:path";
 import { agentLinkName, getAllAgentPaths, getPaths } from "./paths.js";
 import { resolveOneSkillRef } from "./refs.js";
@@ -93,6 +94,22 @@ export async function inspectArchivedSkill(home: string | undefined, archiveId: 
 export async function runDoctor(home?: string, installed?: InstalledSkill[]): Promise<DoctorReport> {
   const checks: DoctorCheck[] = [];
   const paths = getPaths(home);
+  try {
+    for (const entry of await fs.readdir(paths.agentsSkillsDir, { withFileTypes: true })) {
+      if (entry.isDirectory() && /^\..+\.backup\.\d+\.\d+\.\d+$/.test(entry.name)) {
+        checks.push({
+          id: "update-backup",
+          status: "warn",
+          path: path.join(paths.agentsSkillsDir, entry.name),
+          message: "An update backup remains. Compare it with the installed skill before restoring or deleting it.",
+        });
+      }
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      checks.push({ id: "skills-root", status: "error", path: paths.agentsSkillsDir, message: messageFromError(error) });
+    }
+  }
   const lock = await readLock(home).catch((error: unknown) => {
     checks.push({
       id: "lock-readable",

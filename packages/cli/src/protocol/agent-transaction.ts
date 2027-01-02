@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import crypto from "node:crypto";
 import net from "node:net";
 import path from "node:path";
+import { writeTextAtomic } from "../lib/io.js";
 import { CliError } from "../lib/errors.js";
 import { getPaths } from "./paths.js";
 import { resetAgentSnapshot } from "./custom-agents.js";
@@ -26,19 +27,20 @@ export async function recoverAgentLifecycle(dir: string): Promise<void> {
   if (journal.version !== 1) throw new CliError("Upgrade Skill Zoo to recover this agent lifecycle");
   if (typeof journal.committed !== "boolean" || !journal.before || !journal.after) throw new CliError("Invalid lifecycle journal");
   for (const snapshot of [journal.before, journal.after]) {
+    if (typeof snapshot !== "object" || Array.isArray(snapshot)) throw new CliError("Invalid lifecycle snapshot");
     for (const [name, content] of Object.entries(snapshot)) {
       if (!files.has(name) || (content !== null && typeof content !== "string")) throw new CliError("Invalid lifecycle journal filename or content");
     }
+  }
+  for (const name of files) {
+    if (Object.hasOwn(journal.before, name) !== Object.hasOwn(journal.after, name)) throw new CliError("Incomplete agent lifecycle snapshots");
   }
   for (const [name, content] of Object.entries(journal.committed ? journal.after : journal.before)) {
     const target = path.join(dir, name);
     if (content === null) {
       await fs.rm(target, { force: true });
     } else {
-      const temporary = `${target}.tmp`;
-      const file = await fs.open(temporary, "w", 0o600);
-      try { await file.writeFile(content); await file.sync(); } finally { await file.close(); }
-      await fs.rename(temporary, target);
+      await writeTextAtomic(target, content, 0o600);
     }
   }
   await fs.rm(journalPath);

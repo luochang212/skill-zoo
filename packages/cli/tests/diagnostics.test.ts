@@ -10,6 +10,18 @@ import { isSymlinkOrJunction, normalizePath, pathsEqual } from "../src/lib/io.js
 import { createDirLink, makeTempHome, writeSkill } from "./helpers.js";
 
 describe("runDoctor", () => {
+  it("reports interrupted update backups without restoring or deleting them", async () => {
+    const home = await makeTempHome();
+    const paths = getPaths(home);
+    const backup = path.join(paths.agentsSkillsDir, ".demo.v2.backup.1.2.0");
+    await writeSkill(backup, "name: Demo");
+    await writeSkill(path.join(paths.agentsSkillsDir, ".other.backup.notes"), "name: Other");
+    const report = await runDoctor(home);
+    expect(report.checks.filter((c) => c.id === "update-backup")).toMatchObject([{ status: "warn", path: backup }]);
+    await fs.access(path.join(backup, "SKILL.md"));
+    await expect(fs.access(path.join(paths.agentsSkillsDir, "demo.v2"))).rejects.toThrow();
+  });
+
   it("reports ok for a healthy local protocol state", async () => {
     const home = await makeTempHome();
     const paths = getPaths(home);

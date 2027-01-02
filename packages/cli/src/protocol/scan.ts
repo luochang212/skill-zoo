@@ -49,7 +49,7 @@ async function withMetadata(home: string | undefined, skills: ScannedSkill[]): P
 
 export async function scanCacheEntries(home?: string): Promise<ScannedSkill[]> {
   const paths = getPaths(home);
-  const lock = await readLock(home).catch(() => undefined);
+  const lock = await readLock(home);
   const seenIds = new Set<string>();
   const entries: ScannedSkill[] = [];
 
@@ -79,8 +79,8 @@ async function scanExternalImports(
   seenIds: Set<string>,
   entries: ScannedSkill[],
 ): Promise<void> {
-  const imports = await readExternalImports(home).catch(() => undefined);
-  const sources = Object.values(imports?.imports ?? {});
+  const imports = await readExternalImports(home);
+  const sources = Object.values(imports.imports);
   if (!sources.length) return;
   const identities = await Promise.all(agents.map(async ({ agent, path }) => ({
     agent,
@@ -132,7 +132,7 @@ async function scanDirRecursive(
   agents: AgentPathInfo[],
   dir: string,
   root: AgentPathInfo,
-  lock: SkillLock | undefined,
+  lock: SkillLock,
   seenIds: Set<string>,
   entries: ScannedSkill[],
 ): Promise<void> {
@@ -140,7 +140,8 @@ async function scanDirRecursive(
   let dirEntries: string[];
   try {
     dirEntries = await fs.readdir(dir);
-  } catch {
+  } catch (error) {
+    if (isSsot) throw error;
     return;
   }
 
@@ -161,7 +162,7 @@ async function scanDirRecursive(
     const skillMd = path.join(entryPath, "SKILL.md");
     if (await pathExists(skillMd)) {
       const relativeDir = normalizePath(path.relative(root.path, entryPath) || entryName);
-      const lockEntry = isSsot ? lock?.skills[relativeDir] : undefined;
+      const lockEntry = isSsot ? lock.skills[relativeDir] : undefined;
       const { repoOwner, repoName, sourceUrl } = repoInfoFromLock(lockEntry);
       const parsed = await parseSkillMd(skillMd, entryName);
       const yamlName = parsed.name === entryName ? null : parsed.name;

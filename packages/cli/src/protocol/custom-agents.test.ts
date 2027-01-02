@@ -154,6 +154,17 @@ describe("desktop-owned custom agents", () => {
     await again();
   });
 
+  it("retains incomplete snapshots without replaying any file", async () => {
+    const dir = await makeTempHome();
+    const target = path.join(dir, "settings.json");
+    const journal = path.join(dir, "agent-lifecycle.json");
+    await fs.writeFile(target, "keep");
+    await fs.writeFile(journal, JSON.stringify(await fixture("agent-lifecycle-v1-incomplete.json")));
+    await expect(recoverAgentLifecycle(dir)).rejects.toThrow();
+    expect(await fs.readFile(target, "utf8")).toBe("keep");
+    await fs.access(journal);
+  });
+
   it("replays shared committed and uncommitted lifecycle fixtures", async () => {
     for (const committed of [false, true]) {
       const home = await makeTempHome();
@@ -162,7 +173,11 @@ describe("desktop-owned custom agents", () => {
       const journal = await fixture(`agent-lifecycle-v1-${committed ? "committed" : "pending"}.json`);
       await fs.writeFile(path.join(dir, "agent-lifecycle.json"), JSON.stringify(journal));
       await fs.writeFile(path.join(dir, "settings.json"), "partial");
+      const draft = path.join(dir, "settings.json.tmp");
+      await fs.writeFile(draft, "unrelated draft");
       await recoverAgentLifecycle(dir);
+      expect(await fs.readFile(draft, "utf8")).toBe("unrelated draft");
+      if (process.platform !== "win32") expect((await fs.stat(path.join(dir, "settings.json"))).mode & 0o077).toBe(0);
       expect(await fs.readFile(path.join(dir, "settings.json"), "utf8")).toBe(committed ? journal.after["settings.json"] : journal.before["settings.json"]);
       const settings = JSON.parse(await fs.readFile(path.join(dir, "settings.json"), "utf8"));
       expect(settings.values.hide_non_ssot).toBe("true");

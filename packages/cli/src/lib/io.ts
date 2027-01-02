@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -50,11 +51,11 @@ export async function writeJsonAtomic(filePath: string, value: unknown): Promise
   await writeTextAtomic(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-export async function writeTextAtomic(filePath: string, content: string): Promise<void> {
+export async function writeTextAtomic(filePath: string, content: string, mode?: number): Promise<void> {
   const parent = path.dirname(filePath);
   await ensureDir(parent);
-  const tmpPath = path.join(parent, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
-  const file = await fs.open(tmpPath, "wx");
+  const tmpPath = path.join(parent, `.${randomUUID()}.tmp`);
+  const file = await fs.open(tmpPath, "wx", mode);
   try {
     try {
       await file.writeFile(content);
